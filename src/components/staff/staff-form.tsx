@@ -146,7 +146,7 @@ export function StaffForm({ staffId }: StaffFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
       {staffId && employeeNo && (
         <div className="rounded-lg border bg-muted/40 px-4 py-3">
           <p className="text-sm text-muted-foreground">Employee Number</p>
@@ -155,7 +155,7 @@ export function StaffForm({ staffId }: StaffFormProps) {
       )}
 
       <Card>
-        <CardHeader className="pb-4">
+        <CardHeader className="pb-3 pt-4 px-4 sm:px-6">
           <div className="flex items-center gap-2">
             <User className="h-5 w-5 text-primary" />
             <div>
@@ -164,15 +164,15 @@ export function StaffForm({ staffId }: StaffFormProps) {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4 px-4 pb-4 sm:px-6 sm:pb-6">
           <div className="space-y-2">
             <Label htmlFor="firstName">First Name *</Label>
-            <Input id="firstName" placeholder="John" {...register("firstName")} />
+            <Input id="firstName" placeholder="Raj" {...register("firstName")} />
             {errors.firstName && <p className="text-sm text-destructive">{errors.firstName.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="lastName">Last Name *</Label>
-            <Input id="lastName" placeholder="Doe" {...register("lastName")} />
+            <Input id="lastName" placeholder="Jey" {...register("lastName")} />
             {errors.lastName && <p className="text-sm text-destructive">{errors.lastName.message}</p>}
           </div>
           <div className="space-y-2">
@@ -208,7 +208,7 @@ export function StaffForm({ staffId }: StaffFormProps) {
       </Card>
 
       <Card>
-        <CardHeader className="pb-4">
+        <CardHeader className="pb-3 pt-4 px-4 sm:px-6">
           <div className="flex items-center gap-2">
             <Clock className="h-5 w-5 text-primary" />
             <div>
@@ -217,7 +217,7 @@ export function StaffForm({ staffId }: StaffFormProps) {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-4 px-4 pb-4 sm:px-6 sm:pb-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Section</Label>

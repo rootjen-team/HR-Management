@@ -24,6 +24,7 @@ export async function POST(request: NextRequest) {
     const token = await createToken({
       userId: user.id,
       email: user.email,
+      fullName: user.fullName,
       role: user.role,
       mustChangePassword: user.mustChangePassword,
     });

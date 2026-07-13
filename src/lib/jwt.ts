@@ -9,6 +9,7 @@ const JWT_SECRET = new TextEncoder().encode(
 export interface JWTPayload {
   userId: string;
   email: string;
+  fullName?: string;
   role: RoleName;
   mustChangePassword: boolean;
 }

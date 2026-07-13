@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import * as schema from "./schema";
-import { getDbConfig, getPoolSize } from "./config";
+import { getDbConfig } from "./config";
 
 declare global {
   var __dineNMeDbPool: mysql.Pool | undefined;
@@ -9,7 +9,6 @@ declare global {
 
 function createPool(): mysql.Pool {
   const { host, port, user, password, database } = getDbConfig();
-  const connectionLimit = getPoolSize();
 
   return mysql.createPool({
     host,
@@ -18,18 +17,23 @@ function createPool(): mysql.Pool {
     password,
     database,
     waitForConnections: true,
-    connectionLimit,
-    maxIdle: connectionLimit,
-    idleTimeout: 30_000,
-    queueLimit: 0,
+    connectionLimit: 1,
+    maxIdle: 0,
+    idleTimeout: 5_000,
+    queueLimit: 50,
+    enableKeepAlive: false,
   });
 }
 
-// Reuse one pool per Node process (prevents HMR/dev from opening new pools on every reload)
-const pool = globalThis.__dineNMeDbPool ?? createPool();
-
-if (process.env.NODE_ENV !== "production") {
-  globalThis.__dineNMeDbPool = pool;
+if (!globalThis.__dineNMeDbPool) {
+  globalThis.__dineNMeDbPool = createPool();
 }
 
-export const db = drizzle(pool, { schema, mode: "default" });
+export const db = drizzle(globalThis.__dineNMeDbPool, { schema, mode: "default" });
+
+export async function closeDbPool(): Promise<void> {
+  if (globalThis.__dineNMeDbPool) {
+    await globalThis.__dineNMeDbPool.end();
+    globalThis.__dineNMeDbPool = undefined;
+  }
+}
