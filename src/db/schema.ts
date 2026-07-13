@@ -20,7 +20,9 @@ const createdAt = () =>
   timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull();
 
 const updatedAt = () =>
-  datetime("updated_at", { mode: "date" }).$onUpdateFn(() => new Date());
+  datetime("updated_at", { mode: "date" })
+    .$defaultFn(() => new Date())
+    .$onUpdateFn(() => new Date());
 
 const dateTime = (name: string) => datetime(name, { mode: "date" });
 

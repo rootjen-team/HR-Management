@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { generateStaffQr } from "@/lib/staff-qr";
-import { eq, like, or, and } from "drizzle-orm";
+import { eq, like, or, and, desc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { staff, sections, shifts } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
       .leftJoin(sections, eq(staff.sectionId, sections.id))
       .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(staff.fullName);
+      .orderBy(sql`COALESCE(${staff.updatedAt}, ${staff.createdAt}) DESC`, desc(staff.createdAt));
 
     const mapped = result.map((row) => ({
       id: row.id,
@@ -146,6 +146,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const now = new Date();
     await db.insert(staff).values({
       id: staffId,
       employeeNo,
@@ -162,6 +163,8 @@ export async function POST(request: NextRequest) {
       status: parsed.data.status,
       notes: parsed.data.notes || null,
       qrCode: qrDataUrl,
+      createdAt: now,
+      updatedAt: now,
     });
 
     await createAuditLog(user.userId, "create", "staff", staffId, `Created staff: ${fullName} (${employeeNo})`);
