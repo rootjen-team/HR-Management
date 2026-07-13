@@ -10,7 +10,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
+  if (!requireAuth(user) || !requirePermission(user, "staff:view")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

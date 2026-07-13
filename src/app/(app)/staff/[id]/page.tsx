@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { usePermissions } from "@/hooks/use-permissions";
 
 interface StaffDetail {
   id: string;
@@ -30,6 +31,7 @@ interface StaffDetail {
 }
 
 export default function StaffDetailPage() {
+  const { can } = usePermissions();
   const params = useParams();
   const id = params.id as string;
   const [staff, setStaff] = useState<StaffDetail | null>(null);
@@ -81,12 +83,14 @@ export default function StaffDetailPage() {
           <h1 className="text-3xl font-bold">{displayName}</h1>
           <p className="text-muted-foreground">{staff.employeeNo}</p>
         </div>
-        <Link href={`/staff/${id}/edit`}>
-          <Button variant="outline">
-            <Pencil className="h-4 w-4 mr-2" />
-            Edit
-          </Button>
-        </Link>
+        {can("staff:edit") && (
+          <Link href={`/staff/${id}/edit`}>
+            <Button variant="outline">
+              <Pencil className="h-4 w-4 mr-2" />
+              Edit
+            </Button>
+          </Link>
+        )}
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { users, roles, passwordHistory } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import type { RoleName } from "./permissions";
+import { getRolePermissions } from "./permission-service";
 import {
   createToken,
   verifyToken,
@@ -29,6 +30,24 @@ export async function setAuthCookie(token: string) {
     sameSite: "lax",
     maxAge: 60 * 60 * 8,
     path: "/",
+  });
+}
+
+export async function createSessionToken(user: {
+  id: string;
+  email: string;
+  fullName: string;
+  role: RoleName;
+  mustChangePassword: boolean;
+}): Promise<string> {
+  const permissions = await getRolePermissions(user.role);
+  return createToken({
+    userId: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    role: user.role,
+    mustChangePassword: user.mustChangePassword,
+    permissions,
   });
 }
 

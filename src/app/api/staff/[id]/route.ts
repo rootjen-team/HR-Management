@@ -18,7 +18,7 @@ export async function GET(
 ) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
+    if (!requireAuth(user) || !requirePermission(user, "staff:view")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -78,7 +78,7 @@ export async function PUT(
 ) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
+    if (!requireAuth(user) || !requirePermission(user, "staff:edit")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -140,7 +140,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
+  if (!requireAuth(user) || !requirePermission(user, "staff:delete")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -164,7 +164,7 @@ export async function PATCH(
 ) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
+    if (!requireAuth(user) || !requirePermission(user, "staff:edit")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

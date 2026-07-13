@@ -18,6 +18,7 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { cn } from "@/lib/utils";
+import { usePermissions } from "@/hooks/use-permissions";
 
 interface StaffMember {
   id: string;
@@ -41,6 +42,7 @@ interface PendingAction {
 }
 
 export default function StaffPage() {
+  const { can, loading: permLoading } = usePermissions();
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -137,12 +139,14 @@ export default function StaffPage() {
           <h1 className="text-3xl font-bold">Staff Management</h1>
           <p className="text-muted-foreground">Manage employee records and QR codes</p>
         </div>
-        <Link href="/staff/new">
-          <Button>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Staff
-          </Button>
-        </Link>
+        {can("staff:create") && (
+          <Link href="/staff/new">
+            <Button>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Staff
+            </Button>
+          </Link>
+        )}
       </div>
 
       <div className="flex gap-4">
@@ -172,7 +176,7 @@ export default function StaffPage() {
           <CardTitle>Staff List ({staff.length})</CardTitle>
         </CardHeader>
         <CardContent>
-          {loading ? (
+          {loading || permLoading ? (
             <div className="flex justify-center py-12">
               <LoadingSpinner useLogo label="Loading staff..." />
             </div>
@@ -222,33 +226,39 @@ export default function StaffPage() {
                         </td>
                         <td className="p-2">
                           <div className="flex gap-1">
-                            <Link href={`/staff/${s.id}`}>
-                              <Button variant="ghost" size="icon">
-                                <QrCode className="h-4 w-4" />
-                              </Button>
-                            </Link>
-                            <Link href={`/staff/${s.id}/edit`}>
-                              <Button variant="ghost" size="icon">
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                            </Link>
-                            {s.status === "active" ? (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openConfirm(s.id, displayName(s), "deactivate")}
-                              >
-                                <Trash2 className="h-4 w-4 text-destructive" />
-                              </Button>
-                            ) : (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openConfirm(s.id, displayName(s), "restore")}
-                                title="Restore staff"
-                              >
-                                <RotateCcw className="h-4 w-4 text-green-600" />
-                              </Button>
+                            {can("staff:view") && (
+                              <Link href={`/staff/${s.id}`}>
+                                <Button variant="ghost" size="icon">
+                                  <QrCode className="h-4 w-4" />
+                                </Button>
+                              </Link>
+                            )}
+                            {can("staff:edit") && (
+                              <Link href={`/staff/${s.id}/edit`}>
+                                <Button variant="ghost" size="icon">
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                              </Link>
+                            )}
+                            {can("staff:delete") && (
+                              s.status === "active" ? (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => openConfirm(s.id, displayName(s), "deactivate")}
+                                >
+                                  <Trash2 className="h-4 w-4 text-destructive" />
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => openConfirm(s.id, displayName(s), "restore")}
+                                  title="Restore staff"
+                                >
+                                  <RotateCcw className="h-4 w-4 text-green-600" />
+                                </Button>
+                              )
                             )}
                           </div>
                         </td>

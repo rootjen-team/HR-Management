@@ -29,7 +29,7 @@ function resolveShiftLabel(
 export async function GET(request: NextRequest) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
+    if (!requireAuth(user) || !requirePermission(user, "staff:view")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -119,7 +119,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
+    if (!requireAuth(user) || !requirePermission(user, "staff:create")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

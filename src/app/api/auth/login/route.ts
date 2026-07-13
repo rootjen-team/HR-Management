@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticateUser, createToken, setAuthCookie } from "@/lib/auth";
+import { authenticateUser, createSessionToken, setAuthCookie } from "@/lib/auth";
+import { getRolePermissions } from "@/lib/permission-service";
 import { loginSchema } from "@/lib/validations";
 import { createAuditLog } from "@/lib/api-utils";
 
@@ -21,8 +22,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    const token = await createToken({
-      userId: user.id,
+    const permissions = await getRolePermissions(user.role);
+
+    const token = await createSessionToken({
+      id: user.id,
       email: user.email,
       fullName: user.fullName,
       role: user.role,
@@ -47,6 +50,7 @@ export async function POST(request: NextRequest) {
         fullName: user.fullName,
         role: user.role,
         mustChangePassword: user.mustChangePassword,
+        permissions,
       },
     });
   } catch (error) {

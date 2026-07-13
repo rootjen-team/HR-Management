@@ -9,7 +9,7 @@ import { INACTIVE_STAFF_ATTENDANCE_MESSAGE, getFirstValidationError } from "@/li
 
 export async function POST(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "attendance:manual")) {
+  if (!requireAuth(user) || !requirePermission(user, "attendance_manual:create")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -123,8 +123,8 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!requireAuth(user) || !requirePermission(user, "attendance_manual:view")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const { searchParams } = new URL(request.url);

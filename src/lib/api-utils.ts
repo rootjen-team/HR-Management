@@ -1,7 +1,13 @@
 import { NextRequest } from "next/server";
 import { verifyToken } from "./jwt";
 import type { JWTPayload } from "./jwt";
-import { hasPermission, type RoleName } from "./permissions";
+import { hasPermission, DEFAULT_ROLE_PERMISSIONS, type RoleName } from "./permissions";
+
+function getEffectivePermissions(user: JWTPayload): string[] | undefined {
+  return user.permissions?.length
+    ? user.permissions
+    : DEFAULT_ROLE_PERMISSIONS[user.role as RoleName];
+}
 
 export async function getAuthFromRequest(
   request: NextRequest
@@ -21,7 +27,15 @@ export function requirePermission(
   user: JWTPayload,
   permission: string
 ): boolean {
-  return hasPermission(user.role as RoleName, permission);
+  return hasPermission(user.role as RoleName, permission, getEffectivePermissions(user));
+}
+
+export function requireAnyPermission(
+  user: JWTPayload,
+  permissions: string[]
+): boolean {
+  const effective = getEffectivePermissions(user);
+  return permissions.some((p) => hasPermission(user.role as RoleName, p, effective));
 }
 
 export async function resolveUserIdForDb(

@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatDate, formatTime, getTodayDate } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { toast } from "@/hooks/use-toast";
+import { usePermissions } from "@/hooks/use-permissions";
 
 interface AttendanceRecord {
   id?: number;
@@ -62,6 +63,7 @@ function exportCSV(records: AttendanceRecord[], filename: string) {
 }
 
 export default function ReportsPage() {
+  const { can } = usePermissions();
   const [date, setDate] = useState(getTodayDate());
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [year, setYear] = useState(new Date().getFullYear());
@@ -71,19 +73,13 @@ export default function ReportsPage() {
   const [lateRecords, setLateRecords] = useState<AttendanceRecord[]>([]);
   const [missingCheckout, setMissingCheckout] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(false);
-  const [canMarkLeave, setCanMarkLeave] = useState(false);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
   const [leaveReason, setLeaveReason] = useState("");
   const [markingLeave, setMarkingLeave] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/auth/me")
-      .then((res) => res.json())
-      .then((data) => {
-        setCanMarkLeave(data.role === "admin" || data.role === "super_admin");
-      });
-  }, []);
+  const canMarkLeave = can("attendance_reports:mark_leave");
+  const canExport = can("attendance_reports:export");
 
   const fetchDaily = async () => {
     setLoading(true);
@@ -268,10 +264,12 @@ export default function ReportsPage() {
         <TabsContent value="daily" className="space-y-4">
           <div className="flex gap-4 items-center">
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-auto" />
-            <Button variant="outline" onClick={() => exportCSV(dailyRecords, `attendance-${date}.csv`)}>
-              <FileSpreadsheet className="h-4 w-4 mr-2" />
-              Export CSV
-            </Button>
+            {canExport && (
+              <Button variant="outline" onClick={() => exportCSV(dailyRecords, `attendance-${date}.csv`)}>
+                <FileSpreadsheet className="h-4 w-4 mr-2" />
+                Export CSV
+              </Button>
+            )}
           </div>
           <Card>
             <CardHeader>
@@ -305,13 +303,15 @@ export default function ReportsPage() {
               onChange={(e) => setYear(parseInt(e.target.value))}
               className="w-24"
             />
-            <Button
-              variant="outline"
-              onClick={() => exportCSV(monthlyRecords, `attendance-${year}-${month}.csv`)}
-            >
-              <Download className="h-4 w-4 mr-2" />
-              Export CSV
-            </Button>
+            {canExport && (
+              <Button
+                variant="outline"
+                onClick={() => exportCSV(monthlyRecords, `attendance-${year}-${month}.csv`)}
+              >
+                <Download className="h-4 w-4 mr-2" />
+                Export CSV
+              </Button>
+            )}
           </div>
           <Card>
             <CardHeader>

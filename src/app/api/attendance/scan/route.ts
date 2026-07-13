@@ -15,7 +15,7 @@ import {
 export async function POST(request: NextRequest) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "attendance:scan")) {
+    if (!requireAuth(user) || !requirePermission(user, "attendance_scan:view")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

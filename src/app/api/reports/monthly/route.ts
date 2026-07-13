@@ -7,7 +7,7 @@ import { parseDateString } from "@/lib/utils";
 
 export async function GET(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "attendance:reports")) {
+  if (!requireAuth(user) || !requirePermission(user, "attendance_reports:view")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

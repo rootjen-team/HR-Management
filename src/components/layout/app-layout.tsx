@@ -11,6 +11,9 @@ export async function AppLayout({ children }: { children: React.ReactNode }) {
     fullName: session.fullName || session.email,
     email: session.email,
     role: session.role as RoleName,
+    permissions: session.permissions?.length
+      ? session.permissions
+      : undefined,
   };
 
   return (

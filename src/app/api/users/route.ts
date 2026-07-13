@@ -10,7 +10,7 @@ import { hashPassword } from "@/lib/auth";
 export async function GET(request: NextRequest) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "users:create_admin")) {
+    if (!requireAuth(user) || !requirePermission(user, "users:view")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "users:create_admin")) {
+  if (!requireAuth(user) || !requirePermission(user, "users:create")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

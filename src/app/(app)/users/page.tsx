@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { formatDate } from "@/lib/utils";
+import { usePermissions } from "@/hooks/use-permissions";
 
 interface UserRecord {
   id: string;
@@ -30,6 +31,7 @@ interface UserRecord {
 }
 
 export default function UsersPage() {
+  const { can } = usePermissions();
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -105,9 +107,11 @@ export default function UsersPage() {
           <h1 className="text-3xl font-bold">User Management</h1>
           <p className="text-muted-foreground">Create and manage admin and manager accounts</p>
         </div>
-        <Button onClick={() => setShowForm(!showForm)}>
-          {showForm ? "Cancel" : "Create User"}
-        </Button>
+        {can("users:create") && (
+          <Button onClick={() => setShowForm(!showForm)}>
+            {showForm ? "Cancel" : "Create User"}
+          </Button>
+        )}
       </div>
 
       {showForm && (

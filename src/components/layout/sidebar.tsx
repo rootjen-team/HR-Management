@@ -16,13 +16,14 @@ import {
   Sun,
   Menu,
   X,
+  KeyRound,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { RoleName } from "@/lib/permissions";
-import { canAccessRoute, isNavActive, ROLES } from "@/lib/permissions";
+import { canAccessRoute, getNavItems, isNavActive, ROLES, DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions";
 import { Logo } from "@/components/brand/logo";
 
 interface SidebarProps {
@@ -30,21 +31,21 @@ interface SidebarProps {
     fullName: string;
     email: string;
     role: RoleName;
+    permissions?: string[];
   };
 }
 
-type NavItem = { href: string; label: string; icon: typeof QrCode };
-
-const allNavItems: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/users", label: "Users", icon: UserCog },
-  { href: "/staff", label: "Staff", icon: Users },
-  { href: "/attendance", label: "QR Scan", icon: QrCode },
-  { href: "/attendance/manual", label: "Manual Entry", icon: ClipboardList },
-  { href: "/attendance/reports", label: "Reports", icon: FileBarChart },
-  { href: "/settings", label: "Settings", icon: Settings },
-  { href: "/audit", label: "Audit Logs", icon: Shield },
-];
+const navIcons: Record<string, typeof QrCode> = {
+  "/dashboard": LayoutDashboard,
+  "/users": UserCog,
+  "/staff": Users,
+  "/attendance": QrCode,
+  "/attendance/manual": ClipboardList,
+  "/attendance/reports": FileBarChart,
+  "/settings": Settings,
+  "/audit": Shield,
+  "/permissions": KeyRound,
+};
 
 const managerNavOrder = ["/attendance", "/profile"];
 const adminNavOrder = [
@@ -56,6 +57,7 @@ const adminNavOrder = [
   "/attendance/reports",
   "/settings",
   "/audit",
+  "/permissions",
   "/profile",
 ];
 
@@ -63,19 +65,39 @@ export function Sidebar({ user }: SidebarProps) {
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const permissions =
+    user.permissions?.length
+      ? user.permissions
+      : DEFAULT_ROLE_PERMISSIONS[user.role] ?? [];
 
   const filteredNav = useMemo(() => {
-    const allowed = allNavItems.filter((item) => canAccessRoute(user.role, item.href));
+    const items = getNavItems()
+      .filter((item) => {
+        if (item.permission === "__super_admin_only__") {
+          return user.role === ROLES.SUPER_ADMIN;
+        }
+        return canAccessRoute(user.role, item.href, permissions);
+      })
+      .map((item) => ({
+        ...item,
+        icon: navIcons[item.href] || QrCode,
+      }));
+
     const order = user.role === ROLES.MANAGER ? managerNavOrder : adminNavOrder;
 
-    return [...allowed].sort((a, b) => {
+    return [...items].sort((a, b) => {
       const ai = order.indexOf(a.href);
       const bi = order.indexOf(b.href);
       return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
     });
-  }, [user.role]);
+  }, [user.role, permissions]);
 
-  const homeHref = user.role === ROLES.MANAGER ? "/attendance" : "/dashboard";
+  const homeHref =
+    user.role === ROLES.MANAGER && !permissions.includes("dashboard:view")
+      ? "/attendance"
+      : canAccessRoute(user.role, "/dashboard", permissions)
+        ? "/dashboard"
+        : "/attendance";
   const isManager = user.role === ROLES.MANAGER;
 
   const handleLogout = async () => {

@@ -3,6 +3,8 @@ import { getSession } from "@/lib/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { getRolePermissions } from "@/lib/permission-service";
+import type { RoleName } from "@/lib/permissions";
 
 export async function GET() {
   const session = await getSession();
@@ -16,10 +18,16 @@ export async function GET() {
     .where(eq(users.id, session.userId))
     .limit(1);
 
+  const permissions =
+    session.permissions?.length
+      ? session.permissions
+      : await getRolePermissions(session.role as RoleName);
+
   return NextResponse.json({
     id: session.userId,
     email: session.email,
     role: session.role,
     fullName: userData[0]?.fullName || session.email,
+    permissions,
   });
 }

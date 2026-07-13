@@ -20,6 +20,7 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { DatabaseMaintenance } from "@/components/settings/database-maintenance";
+import { usePermissions } from "@/hooks/use-permissions";
 
 interface Section {
   id: number;
@@ -29,6 +30,7 @@ interface Section {
 }
 
 export default function SettingsPage() {
+  const { can } = usePermissions();
   const [sections, setSections] = useState<Section[]>([]);
   const [newSectionName, setNewSectionName] = useState("");
   const [loading, setLoading] = useState(false);
@@ -191,7 +193,7 @@ export default function SettingsPage() {
                   <Label htmlFor="qr_expiry_hours">QR Expiry (hours, 0 = no expiry)</Label>
                   <Input id="qr_expiry_hours" type="number" {...register("qr_expiry_hours")} />
                 </div>
-                <Button type="submit" disabled={loading}>
+                <Button type="submit" disabled={loading || !can("settings:edit")}>
                   {loading ? (
                     <span className="flex items-center gap-2">
                       <LoadingSpinner size="sm" />
@@ -212,14 +214,16 @@ export default function SettingsPage() {
               <CardTitle>Section Management</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex gap-2">
-                <Input
-                  placeholder="New section name"
-                  value={newSectionName}
-                  onChange={(e) => setNewSectionName(e.target.value)}
-                />
-                <Button onClick={addSection}>Add Section</Button>
-              </div>
+              {can("sections:create") && (
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="New section name"
+                    value={newSectionName}
+                    onChange={(e) => setNewSectionName(e.target.value)}
+                  />
+                  <Button onClick={addSection}>Add Section</Button>
+                </div>
+              )}
               <div className="space-y-2">
                 {sections.map((s) => (
                   <div key={s.id} className="flex items-center justify-between p-3 border rounded-lg">

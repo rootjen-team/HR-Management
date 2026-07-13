@@ -2,17 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { sections } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
+import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission, createAuditLog } from "@/lib/api-utils";
 import { sectionSchema } from "@/lib/validations";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const user = await getAuthFromRequest(request);
+  if (
+    !requireAuth(user) ||
+    !requireAnyPermission(user, ["sections:view", "staff:view", "settings:view"])
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const sectionsList = await db.select().from(sections).orderBy(sections.name);
   return NextResponse.json(sectionsList);
 }
 
 export async function POST(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "sections:manage")) {
+  if (!requireAuth(user) || !requirePermission(user, "sections:create")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -35,7 +43,7 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "sections:manage")) {
+  if (!requireAuth(user) || !requirePermission(user, "sections:edit")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

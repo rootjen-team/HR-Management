@@ -12,6 +12,7 @@ export interface JWTPayload {
   fullName?: string;
   role: RoleName;
   mustChangePassword: boolean;
+  permissions: string[];
 }
 
 export async function hashPassword(password: string): Promise<string> {

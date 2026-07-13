@@ -37,7 +37,10 @@ export default function LoginPage() {
         body: JSON.stringify(data),
       });
 
-      let result: { error?: string; user?: { mustChangePassword: boolean; role: RoleName } } = {};
+      let result: {
+        error?: string;
+        user?: { mustChangePassword: boolean; role: RoleName; permissions?: string[] };
+      } = {};
       try {
         result = await res.json();
       } catch {
@@ -53,7 +56,9 @@ export default function LoginPage() {
       if (result.user?.mustChangePassword) {
         router.push("/change-password");
       } else {
-        router.push(getDefaultRoute(result.user?.role || "admin"));
+        router.push(
+          getDefaultRoute(result.user?.role || "admin", result.user?.permissions)
+        );
       }
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });

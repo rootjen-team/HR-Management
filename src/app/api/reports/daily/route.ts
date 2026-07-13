@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq, and, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { staff, attendance, sections } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission } from "@/lib/api-utils";
+import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission } from "@/lib/api-utils";
 import { getTodayDate, parseDateString } from "@/lib/utils";
 
 export async function GET(request: NextRequest) {
@@ -17,6 +17,10 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get("type") || "daily";
 
   if (type === "dashboard") {
+    if (!requirePermission(user, "dashboard:view")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const totalStaff = await db
       .select({ count: sql<number>`count(*)` })
       .from(staff)
@@ -83,7 +87,7 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  if (!requirePermission(user, "attendance:reports") && !requirePermission(user, "attendance:view_today")) {
+  if (!requirePermission(user, "attendance_reports:view")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

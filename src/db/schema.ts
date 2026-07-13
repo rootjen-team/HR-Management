@@ -31,6 +31,21 @@ export const roles = mysqlTable("roles", {
   createdAt: createdAt(),
 });
 
+export const rolePermissions = mysqlTable(
+  "role_permissions",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    roleId: int("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "cascade" }),
+    permissionKey: varchar("permission_key", { length: 100 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => ({
+    rolePermissionIdx: index("role_permission_idx").on(table.roleId, table.permissionKey),
+  })
+);
+
 export const users = mysqlTable("users", {
   id: varchar("id", { length: 36 }).primaryKey(),
   email: varchar("email", { length: 255 }).notNull().unique(),
@@ -179,6 +194,14 @@ export const holidays = mysqlTable("holidays", {
 export const usersRelations = relations(users, ({ one, many }) => ({
   role: one(roles, { fields: [users.roleId], references: [roles.id] }),
   passwordHistory: many(passwordHistory),
+}));
+
+export const rolesRelations = relations(roles, ({ many }) => ({
+  permissions: many(rolePermissions),
+}));
+
+export const rolePermissionsRelations = relations(rolePermissions, ({ one }) => ({
+  role: one(roles, { fields: [rolePermissions.roleId], references: [roles.id] }),
 }));
 
 export const staffRelations = relations(staff, ({ one, many }) => ({

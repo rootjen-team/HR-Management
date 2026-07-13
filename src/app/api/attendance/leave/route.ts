@@ -8,7 +8,7 @@ import { markLeaveSchema } from "@/lib/validations";
 export async function POST(request: NextRequest) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "attendance:mark_leave")) {
+    if (!requireAuth(user) || !requirePermission(user, "attendance_reports:mark_leave")) {
       return NextResponse.json({ error: "Forbidden - admin only" }, { status: 403 });
     }
 

@@ -2,11 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { systemSettings } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
+import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission, createAuditLog } from "@/lib/api-utils";
 import { settingsSchema } from "@/lib/validations";
 import { clearSettingsCache } from "@/lib/settings";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const user = await getAuthFromRequest(request);
+  if (!requireAuth(user) || !requirePermission(user, "settings:view")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const settings = await db.select().from(systemSettings);
   const settingsMap: Record<string, string> = {};
   settings.forEach((s) => {
@@ -17,7 +22,7 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "settings:manage")) {
+  if (!requireAuth(user) || !requirePermission(user, "settings:edit")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

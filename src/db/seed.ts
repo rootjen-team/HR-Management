@@ -10,6 +10,7 @@ import {
   shifts,
   systemSettings,
 } from "./schema";
+import { seedDefaultPermissions } from "@/lib/permission-service";
 
 async function seed() {
   console.log("Seeding database...");
@@ -27,6 +28,8 @@ async function seed() {
       console.log(`Created role: ${role.name}`);
     }
   }
+
+  await seedDefaultPermissions();
 
   const allRoles = await db.select().from(roles);
   const superAdminRole = allRoles.find((r) => r.name === "super_admin");
