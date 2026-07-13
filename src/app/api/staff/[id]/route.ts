@@ -7,8 +7,8 @@ import { staffSchema } from "@/lib/validations";
 import { buildFullName } from "@/lib/employee-no";
 import { formatShiftInterval, normalizeTimeToDb } from "@/lib/time-utils";
 import {
-  findStaffContactConflict,
-  getStaffContactConflictMessage,
+  findStaffContactConflicts,
+  buildStaffContactFieldErrors,
   getStaffMutationError,
 } from "@/lib/staff-mutation";
 
@@ -100,10 +100,10 @@ export async function PUT(
 
     const fullName = buildFullName(parsed.data.firstName, parsed.data.lastName);
 
-    const contactConflict = await findStaffContactConflict(parsed.data.mobile, parsed.data.nic, id);
-    if (contactConflict) {
+    const contactConflicts = await findStaffContactConflicts(parsed.data.mobile, parsed.data.nic, id);
+    if (contactConflicts.length > 0) {
       return NextResponse.json(
-        { error: getStaffContactConflictMessage(contactConflict.field) },
+        { error: "Validation failed", fieldErrors: buildStaffContactFieldErrors(contactConflicts) },
         { status: 409 }
       );
     }
@@ -184,14 +184,14 @@ export async function PATCH(
       return NextResponse.json({ error: "Staff is already active" }, { status: 400 });
     }
 
-    const contactConflict = await findStaffContactConflict(
+    const contactConflicts = await findStaffContactConflicts(
       existing[0].mobile,
       existing[0].nic,
       id
     );
-    if (contactConflict) {
+    if (contactConflicts.length > 0) {
       return NextResponse.json(
-        { error: getStaffContactConflictMessage(contactConflict.field) },
+        { error: "Validation failed", fieldErrors: buildStaffContactFieldErrors(contactConflicts) },
         { status: 409 }
       );
     }

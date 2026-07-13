@@ -1,27 +1,38 @@
-import { and, eq, ne, or } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { staff } from "@/db/schema";
 
-export async function findStaffContactConflict(
+export type StaffContactField = "mobile" | "nic";
+
+export async function findStaffContactConflicts(
   mobile: string,
   nic: string,
   excludeId?: string
-): Promise<{ field: "mobile" | "nic" } | null> {
-  const conflict = await db
-    .select({ mobile: staff.mobile, nic: staff.nic })
-    .from(staff)
-    .where(
-      excludeId
-        ? and(ne(staff.id, excludeId), or(eq(staff.mobile, mobile), eq(staff.nic, nic)))
-        : or(eq(staff.mobile, mobile), eq(staff.nic, nic))
-    )
-    .limit(1);
+): Promise<StaffContactField[]> {
+  const mobileWhere = excludeId
+    ? and(ne(staff.id, excludeId), eq(staff.mobile, mobile))
+    : eq(staff.mobile, mobile);
+  const nicWhere = excludeId
+    ? and(ne(staff.id, excludeId), eq(staff.nic, nic))
+    : eq(staff.nic, nic);
 
-  if (conflict.length === 0) return null;
+  const [mobileConflict, nicConflict] = await Promise.all([
+    db.select({ id: staff.id }).from(staff).where(mobileWhere).limit(1),
+    db.select({ id: staff.id }).from(staff).where(nicWhere).limit(1),
+  ]);
 
-  const row = conflict[0];
-  if (row.mobile === mobile) return { field: "mobile" };
-  return { field: "nic" };
+  const conflicts: StaffContactField[] = [];
+  if (mobileConflict.length > 0) conflicts.push("mobile");
+  if (nicConflict.length > 0) conflicts.push("nic");
+  return conflicts;
+}
+
+export function buildStaffContactFieldErrors(
+  fields: StaffContactField[]
+): Partial<Record<StaffContactField, string>> {
+  return Object.fromEntries(
+    fields.map((field) => [field, getStaffContactConflictMessage(field)])
+  );
 }
 
 export function getStaffContactConflictMessage(field: "mobile" | "nic"): string {

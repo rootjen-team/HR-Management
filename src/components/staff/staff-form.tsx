@@ -33,6 +33,36 @@ interface StaffFormProps {
   staffId?: string;
 }
 
+function applyServerFieldErrors(
+  setError: (name: keyof StaffInput, error: { type: string; message: string }) => void,
+  result: {
+    fieldErrors?: Partial<Record<keyof StaffInput, string>>;
+    details?: { fieldErrors?: Partial<Record<keyof StaffInput, string[]>> };
+  }
+): boolean {
+  let applied = false;
+
+  if (result.fieldErrors) {
+    for (const [field, message] of Object.entries(result.fieldErrors)) {
+      if (message) {
+        setError(field as keyof StaffInput, { type: "server", message });
+        applied = true;
+      }
+    }
+  }
+
+  if (result.details?.fieldErrors) {
+    for (const [field, messages] of Object.entries(result.details.fieldErrors)) {
+      if (messages?.[0]) {
+        setError(field as keyof StaffInput, { type: "server", message: messages[0] });
+        applied = true;
+      }
+    }
+  }
+
+  return applied;
+}
+
 export function StaffForm({ staffId }: StaffFormProps) {
   const router = useRouter();
   const [sections, setSections] = useState<Section[]>([]);
@@ -44,6 +74,7 @@ export function StaffForm({ staffId }: StaffFormProps) {
     register,
     handleSubmit,
     setValue,
+    setError,
     watch,
     formState: { errors },
   } = useForm<StaffInput>({
@@ -114,6 +145,7 @@ export function StaffForm({ staffId }: StaffFormProps) {
       const result = await res.json();
 
       if (!res.ok) {
+        if (applyServerFieldErrors(setError, result)) return;
         toast({ title: "Failed", description: result.error || "Could not save staff", variant: "destructive" });
         return;
       }

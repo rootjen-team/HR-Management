@@ -9,8 +9,8 @@ import { staffSchema } from "@/lib/validations";
 import { generateEmployeeNo, buildFullName } from "@/lib/employee-no";
 import { formatShiftInterval, normalizeTimeToDb } from "@/lib/time-utils";
 import {
-  findStaffContactConflict,
-  getStaffContactConflictMessage,
+  findStaffContactConflicts,
+  buildStaffContactFieldErrors,
   getStaffMutationError,
 } from "@/lib/staff-mutation";
 
@@ -138,10 +138,10 @@ export async function POST(request: NextRequest) {
     const fullName = buildFullName(parsed.data.firstName, parsed.data.lastName);
     const qrDataUrl = await QRCode.toDataURL(staffId, { width: 300, margin: 2 });
 
-    const contactConflict = await findStaffContactConflict(parsed.data.mobile, parsed.data.nic);
-    if (contactConflict) {
+    const contactConflicts = await findStaffContactConflicts(parsed.data.mobile, parsed.data.nic);
+    if (contactConflicts.length > 0) {
       return NextResponse.json(
-        { error: getStaffContactConflictMessage(contactConflict.field) },
+        { error: "Validation failed", fieldErrors: buildStaffContactFieldErrors(contactConflicts) },
         { status: 409 }
       );
     }
