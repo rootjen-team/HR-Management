@@ -8,6 +8,11 @@ import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } fr
 import { staffSchema } from "@/lib/validations";
 import { generateEmployeeNo, buildFullName } from "@/lib/employee-no";
 import { formatShiftInterval, normalizeTimeToDb } from "@/lib/time-utils";
+import {
+  findStaffContactConflict,
+  getStaffContactConflictMessage,
+  getStaffMutationError,
+} from "@/lib/staff-mutation";
 
 function resolveShiftLabel(
   staffStart?: string | null,
@@ -106,23 +111,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(mapped);
   } catch (error) {
     console.error("Staff GET error:", error);
-    const message = getDbErrorMessage(error, "Failed to fetch staff");
+    const message = getStaffMutationError(error, "Failed to fetch staff");
     return NextResponse.json({ error: message }, { status: 500 });
   }
-}
-
-function getDbErrorMessage(error: unknown, fallback: string): string {
-  const err = error as { code?: string; sqlMessage?: string };
-  if (err.code === "ETIMEDOUT" || err.code === "ECONNREFUSED" || err.code === "ENOTFOUND") {
-    return "Database connection failed. Please try again in a moment.";
-  }
-  if (err.code === "ER_BAD_FIELD_ERROR") {
-    return "Database schema is out of date. Run the staff migration on the database.";
-  }
-  if (process.env.NODE_ENV === "development" && err.sqlMessage) {
-    return err.sqlMessage;
-  }
-  return fallback;
 }
 
 export async function POST(request: NextRequest) {
@@ -147,6 +138,14 @@ export async function POST(request: NextRequest) {
     const fullName = buildFullName(parsed.data.firstName, parsed.data.lastName);
     const qrDataUrl = await QRCode.toDataURL(staffId, { width: 300, margin: 2 });
 
+    const contactConflict = await findStaffContactConflict(parsed.data.mobile, parsed.data.nic);
+    if (contactConflict) {
+      return NextResponse.json(
+        { error: getStaffContactConflictMessage(contactConflict.field) },
+        { status: 409 }
+      );
+    }
+
     await db.insert(staff).values({
       id: staffId,
       employeeNo,
@@ -170,7 +169,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ id: staffId, employeeNo }, { status: 201 });
   } catch (error) {
     console.error("Staff POST error:", error);
-    const message = getDbErrorMessage(error, "Failed to create staff");
+    const message = getStaffMutationError(error, "Failed to create staff");
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -102,8 +102,9 @@ export default function AttendancePage() {
       });
 
       let result: { message?: string; error?: string; staffName?: string; time?: string } = {};
+      const text = await res.text();
       try {
-        result = await res.json();
+        result = text ? JSON.parse(text) : {};
       } catch {
         result = { error: "Server error - please try again" };
       }
@@ -195,19 +196,19 @@ export default function AttendancePage() {
           </div>
 
           <div className="space-y-2">
-            <p className="text-sm text-muted-foreground">Or enter Staff UUID manually:</p>
+            <p className="text-sm text-muted-foreground">Or enter Staff UUID or Employee No manually:</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 const input = (e.target as HTMLFormElement).elements.namedItem("staffId") as HTMLInputElement;
-                if (input.value) handleScan(input.value);
+                if (input.value.trim()) handleScan(input.value.trim());
               }}
               className="flex gap-2"
             >
               <input
                 name="staffId"
                 className="flex h-9 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-sm"
-                placeholder="Staff UUID"
+                placeholder="e.g. DNME002 or staff UUID"
               />
               <Button type="submit" disabled={processing}>
                 {processing ? <LoadingSpinner size="sm" /> : "Submit"}

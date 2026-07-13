@@ -7,14 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate, formatTime, getTodayDate } from "@/lib/utils";
@@ -366,41 +359,27 @@ export default function ReportsPage() {
         </TabsContent>
       </Tabs>
 
-      <Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Mark as Leave Day</DialogTitle>
-            <DialogDescription>
-              Confirm marking {selectedRecord?.fullName} as leave for {formatDate(date)}.
-              This action is for admin only.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="leaveReason">Reason *</Label>
-            <Textarea
-              id="leaveReason"
-              value={leaveReason}
-              onChange={(e) => setLeaveReason(e.target.value)}
-              placeholder="Enter reason for leave..."
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setLeaveDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={confirmMarkLeave} disabled={markingLeave || !leaveReason.trim()}>
-              {markingLeave ? (
-                <span className="flex items-center gap-2">
-                  <LoadingSpinner size="sm" />
-                  Saving...
-                </span>
-              ) : (
-                "Confirm Leave"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={leaveDialogOpen}
+        onOpenChange={setLeaveDialogOpen}
+        title="Mark as Leave Day"
+        description={`Confirm marking ${selectedRecord?.fullName} as leave for ${formatDate(date)}. This action is for admin only.`}
+        confirmLabel="Confirm Leave"
+        variant="default"
+        loading={markingLeave}
+        confirmDisabled={!leaveReason.trim()}
+        onConfirm={confirmMarkLeave}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="leaveReason">Reason *</Label>
+          <Textarea
+            id="leaveReason"
+            value={leaveReason}
+            onChange={(e) => setLeaveReason(e.target.value)}
+            placeholder="Enter reason for leave..."
+          />
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }

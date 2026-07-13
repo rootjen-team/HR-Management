@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { toast } from "@/hooks/use-toast";
 
 type MaintenanceAction = "clear-data" | "reset";
@@ -15,6 +16,7 @@ export function DatabaseMaintenance() {
   const [clearConfirmation, setClearConfirmation] = useState("");
   const [resetConfirmation, setResetConfirmation] = useState("");
   const [loading, setLoading] = useState<MaintenanceAction | null>(null);
+  const [pendingAction, setPendingAction] = useState<MaintenanceAction | null>(null);
 
   const runMaintenance = async (action: MaintenanceAction) => {
     const confirmation = action === "clear-data" ? clearConfirmation : resetConfirmation;
@@ -27,7 +29,8 @@ export function DatabaseMaintenance() {
         body: JSON.stringify({ action, password, confirmation }),
       });
 
-      const result = await res.json();
+      const text = await res.text();
+      const result = text ? JSON.parse(text) : {};
 
       if (!res.ok) {
         toast({ title: "Failed", description: result.error, variant: "destructive" });
@@ -42,6 +45,7 @@ export function DatabaseMaintenance() {
         setResetConfirmation("");
       }
       setPassword("");
+      setPendingAction(null);
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
     } finally {
@@ -98,9 +102,9 @@ export function DatabaseMaintenance() {
           <Button
             variant="destructive"
             disabled={loading !== null || !password || clearConfirmation !== "CLEAR DATA"}
-            onClick={() => runMaintenance("clear-data")}
+            onClick={() => setPendingAction("clear-data")}
           >
-            {loading === "clear-data" ? "Clearing..." : "Clear All Data"}
+            Clear All Data
           </Button>
         </CardContent>
       </Card>
@@ -128,12 +132,34 @@ export function DatabaseMaintenance() {
           <Button
             variant="destructive"
             disabled={loading !== null || !password || resetConfirmation !== "RESET DATABASE"}
-            onClick={() => runMaintenance("reset")}
+            onClick={() => setPendingAction("reset")}
           >
-            {loading === "reset" ? "Resetting..." : "Reset Database"}
+            Reset Database
           </Button>
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={pendingAction === "clear-data"}
+        onOpenChange={(open) => !open && setPendingAction(null)}
+        title="Clear All Data"
+        description="This will permanently delete all rows from every table. Tables and schema will be kept. You must run seed afterwards to restore defaults."
+        confirmLabel="Clear All Data"
+        variant="destructive"
+        loading={loading === "clear-data"}
+        onConfirm={() => runMaintenance("clear-data")}
+      />
+
+      <ConfirmDialog
+        open={pendingAction === "reset"}
+        onOpenChange={(open) => !open && setPendingAction(null)}
+        title="Reset Database"
+        description="This will drop all tables including schema and migration history. You must run migrate and seed again. This cannot be undone."
+        confirmLabel="Reset Database"
+        variant="destructive"
+        loading={loading === "reset"}
+        onConfirm={() => runMaintenance("reset")}
+      />
     </div>
   );
 }

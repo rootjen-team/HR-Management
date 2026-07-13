@@ -33,6 +33,7 @@ export default function UsersPage() {
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   const {
     register,
@@ -46,10 +47,24 @@ export default function UsersPage() {
     defaultValues: { role: "admin" },
   });
 
-  const fetchUsers = () => {
-    fetch("/api/users")
-      .then((res) => res.json())
-      .then(setUsers);
+  const fetchUsers = async () => {
+    setFetchError(null);
+    try {
+      const res = await fetch("/api/users");
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : null;
+
+      if (!res.ok) {
+        setFetchError(data?.error || "Failed to fetch users");
+        setUsers([]);
+        return;
+      }
+
+      setUsers(Array.isArray(data) ? data : []);
+    } catch {
+      setFetchError("Failed to fetch users - please check your connection");
+      setUsers([]);
+    }
   };
 
   useEffect(() => {
@@ -142,6 +157,12 @@ export default function UsersPage() {
           <CardTitle>Users ({users.length})</CardTitle>
         </CardHeader>
         <CardContent>
+          {fetchError ? (
+            <div className="text-center py-8">
+              <p className="text-destructive mb-4">{fetchError}</p>
+              <Button variant="outline" onClick={fetchUsers}>Retry</Button>
+            </div>
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -177,6 +198,7 @@ export default function UsersPage() {
               </tbody>
             </table>
           </div>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/db";
 import { staff, attendance, attendanceLogs } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
+import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog, resolveUserIdForDb } from "@/lib/api-utils";
 import { manualAttendanceSchema } from "@/lib/validations";
 import { parseDateString } from "@/lib/utils";
+import { INACTIVE_STAFF_ATTENDANCE_MESSAGE, getFirstValidationError } from "@/lib/staff-resolve";
 
 export async function POST(request: NextRequest) {
   const user = await getAuthFromRequest(request);
@@ -17,16 +18,23 @@ export async function POST(request: NextRequest) {
 
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Validation failed", details: parsed.error.flatten() },
+      { error: getFirstValidationError(parsed.error) },
       { status: 400 }
     );
   }
 
   const { staffId, date, time, type, reason } = parsed.data;
 
+  const performedBy = await resolveUserIdForDb(user.userId);
+  const createdBy = performedBy;
+
   const staffMember = await db.select().from(staff).where(eq(staff.id, staffId)).limit(1);
   if (staffMember.length === 0) {
     return NextResponse.json({ error: "Staff not found" }, { status: 404 });
+  }
+
+  if (staffMember[0].status !== "active") {
+    return NextResponse.json({ error: INACTIVE_STAFF_ATTENDANCE_MESSAGE }, { status: 403 });
   }
 
   const timestamp = new Date(`${date}T${time}`);
@@ -45,14 +53,14 @@ export async function POST(request: NextRequest) {
     if (existing.length > 0) {
       await db
         .update(attendance)
-        .set({ checkIn: timestamp, status: "working", manual: true, createdBy: user.userId })
+        .set({ checkIn: timestamp, status: "working", manual: true, createdBy: createdBy ?? undefined })
         .where(eq(attendance.id, existing[0].id));
 
       await db.insert(attendanceLogs).values({
         attendanceId: existing[0].id,
         staffId,
         action: "manual_edit",
-        performedBy: user.userId,
+        performedBy: performedBy ?? undefined,
         reason,
         metadata: JSON.stringify({ type: "check_in", time: timestamp.toISOString() }),
       });
@@ -63,14 +71,14 @@ export async function POST(request: NextRequest) {
         checkIn: timestamp,
         status: "working",
         manual: true,
-        createdBy: user.userId,
+        createdBy: createdBy ?? undefined,
       });
 
       await db.insert(attendanceLogs).values({
         attendanceId: result[0].insertId,
         staffId,
         action: "manual_edit",
-        performedBy: user.userId,
+        performedBy: performedBy ?? undefined,
         reason,
         metadata: JSON.stringify({ type: "check_in", time: timestamp.toISOString() }),
       });
@@ -86,7 +94,7 @@ export async function POST(request: NextRequest) {
 
     await db
       .update(attendance)
-      .set({ checkOut: timestamp, status: "checked_out", manual: true, createdBy: user.userId })
+      .set({ checkOut: timestamp, status: "checked_out", manual: true, createdBy: createdBy ?? undefined })
       .where(eq(attendance.id, existing[0].id));
 
     await db.insert(attendanceLogs).values({

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { attendance, attendanceLogs, staff } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
+import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog, resolveUserIdForDb } from "@/lib/api-utils";
 import { markLeaveSchema } from "@/lib/validations";
 
 export async function POST(request: NextRequest) {
@@ -60,11 +60,13 @@ export async function POST(request: NextRequest) {
       .set({ status: "leave" })
       .where(eq(attendance.id, attendanceId));
 
+    const performedBy = await resolveUserIdForDb(user.userId);
+
     await db.insert(attendanceLogs).values({
       attendanceId,
       staffId: row.staffId,
       action: "manual_edit",
-      performedBy: user.userId,
+      performedBy: performedBy ?? undefined,
       reason: `Marked as leave: ${reason}`,
     });
 

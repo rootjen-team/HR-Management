@@ -6,6 +6,11 @@ import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } fr
 import { staffSchema } from "@/lib/validations";
 import { buildFullName } from "@/lib/employee-no";
 import { formatShiftInterval, normalizeTimeToDb } from "@/lib/time-utils";
+import {
+  findStaffContactConflict,
+  getStaffContactConflictMessage,
+  getStaffMutationError,
+} from "@/lib/staff-mutation";
 
 export async function GET(
   request: NextRequest,
@@ -95,6 +100,14 @@ export async function PUT(
 
     const fullName = buildFullName(parsed.data.firstName, parsed.data.lastName);
 
+    const contactConflict = await findStaffContactConflict(parsed.data.mobile, parsed.data.nic, id);
+    if (contactConflict) {
+      return NextResponse.json(
+        { error: getStaffContactConflictMessage(contactConflict.field) },
+        { status: 409 }
+      );
+    }
+
     await db
       .update(staff)
       .set({
@@ -117,7 +130,8 @@ export async function PUT(
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Staff PUT error:", error);
-    return NextResponse.json({ error: "Failed to update staff" }, { status: 500 });
+    const message = getStaffMutationError(error, "Failed to update staff");
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
@@ -142,4 +156,60 @@ export async function DELETE(
   await createAuditLog(user.userId, "deactivate", "staff", id, `Deactivated staff: ${existing[0].fullName}`);
 
   return NextResponse.json({ success: true });
+}
+
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await getAuthFromRequest(request);
+    if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const { id } = await params;
+    const body = await request.json();
+
+    if (body.action !== "restore") {
+      return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+    }
+
+    const existing = await db.select().from(staff).where(eq(staff.id, id)).limit(1);
+    if (existing.length === 0) {
+      return NextResponse.json({ error: "Staff not found" }, { status: 404 });
+    }
+
+    if (existing[0].status === "active") {
+      return NextResponse.json({ error: "Staff is already active" }, { status: 400 });
+    }
+
+    const contactConflict = await findStaffContactConflict(
+      existing[0].mobile,
+      existing[0].nic,
+      id
+    );
+    if (contactConflict) {
+      return NextResponse.json(
+        { error: getStaffContactConflictMessage(contactConflict.field) },
+        { status: 409 }
+      );
+    }
+
+    await db.update(staff).set({ status: "active" }).where(eq(staff.id, id));
+
+    await createAuditLog(
+      user.userId,
+      "restore",
+      "staff",
+      id,
+      `Restored staff: ${existing[0].fullName}`
+    );
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Staff PATCH error:", error);
+    const message = getStaffMutationError(error, "Failed to restore staff");
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }

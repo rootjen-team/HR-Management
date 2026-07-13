@@ -24,6 +24,28 @@ export function requirePermission(
   return hasPermission(user.role as RoleName, permission);
 }
 
+export async function resolveUserIdForDb(
+  userId: string | null | undefined
+): Promise<string | undefined> {
+  if (!userId) return undefined;
+
+  try {
+    const { db } = await import("@/db");
+    const { users } = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+
+    const result = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    return result[0]?.id;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function createAuditLog(
   userId: string | null,
   action: string,

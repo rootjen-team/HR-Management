@@ -45,7 +45,7 @@ export const manualAttendanceSchema = z.object({
 });
 
 export const scanAttendanceSchema = z.object({
-  staffId: z.string().uuid("Invalid staff ID"),
+  staffId: z.string().trim().min(1, "Staff UUID or employee number is required"),
   type: z.enum(["check_in", "check_out"]),
 });
 

@@ -2,30 +2,55 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/db";
 import { staff, attendance, attendanceLogs, shifts } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
+import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog, resolveUserIdForDb } from "@/lib/api-utils";
 import { scanAttendanceSchema } from "@/lib/validations";
 import { getMinimumCheckoutGapMinutes, getSetting } from "@/lib/settings";
 import { getTodayDate, parseDateString } from "@/lib/utils";
+import {
+  resolveStaffByIdentifier,
+  INACTIVE_STAFF_ATTENDANCE_MESSAGE,
+  getFirstValidationError,
+} from "@/lib/staff-resolve";
 
 export async function POST(request: NextRequest) {
-  const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "attendance:scan")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  try {
+    const user = await getAuthFromRequest(request);
+    if (!requireAuth(user) || !requirePermission(user, "attendance:scan")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
-  const body = await request.json();
+    const performedBy = await resolveUserIdForDb(user.userId);
+
+    const body = await request.json();
   const parsed = scanAttendanceSchema.safeParse(body);
 
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Validation failed", details: parsed.error.flatten() },
+      { error: getFirstValidationError(parsed.error) },
       { status: 400 }
     );
   }
 
-  const { staffId, type } = parsed.data;
+  const { staffId: staffIdentifier, type } = parsed.data;
   const today = getTodayDate();
   const now = new Date();
+
+  const resolved = await resolveStaffByIdentifier(staffIdentifier);
+  if (!resolved) {
+    return NextResponse.json(
+      { error: "Staff not found. Scan a valid QR code or enter a correct employee number." },
+      { status: 404 }
+    );
+  }
+
+  if (resolved.status !== "active") {
+    return NextResponse.json(
+      { error: INACTIVE_STAFF_ATTENDANCE_MESSAGE, staffName: resolved.fullName },
+      { status: 403 }
+    );
+  }
+
+  const staffId = resolved.id;
 
   const staffMember = await db
     .select({
@@ -45,10 +70,6 @@ export async function POST(request: NextRequest) {
 
   if (staffMember.length === 0) {
     return NextResponse.json({ error: "Invalid QR code - staff not found" }, { status: 404 });
-  }
-
-  if (staffMember[0].status !== "active") {
-    return NextResponse.json({ error: "Staff member is inactive" }, { status: 400 });
   }
 
   const existing = await db
@@ -94,7 +115,7 @@ export async function POST(request: NextRequest) {
         attendanceId: existing[0].id,
         staffId,
         action: "check_in",
-        performedBy: user.userId,
+        performedBy: performedBy ?? undefined,
       });
     } else {
       const result = await db.insert(attendance).values({
@@ -111,7 +132,7 @@ export async function POST(request: NextRequest) {
         attendanceId: insertId,
         staffId,
         action: "check_in",
-        performedBy: user.userId,
+        performedBy: performedBy ?? undefined,
       });
     }
 
@@ -172,7 +193,7 @@ export async function POST(request: NextRequest) {
       attendanceId: existing[0].id,
       staffId,
       action: "check_out",
-      performedBy: user.userId,
+      performedBy: performedBy ?? undefined,
     });
 
     await createAuditLog(user.userId, "check_out", "attendance", staffId, `${staffMember[0].fullName} checked out`);
@@ -188,4 +209,18 @@ export async function POST(request: NextRequest) {
   }
 
   return NextResponse.json({ error: "Invalid scan type" }, { status: 400 });
+  } catch (error) {
+    console.error("Attendance scan error:", error);
+    const err = error as { code?: string };
+    if (err.code === "ETIMEDOUT" || err.code === "ECONNREFUSED" || err.code === "ENOTFOUND") {
+      return NextResponse.json(
+        { error: "Database connection failed. Please try again in a moment." },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json(
+      { error: "Failed to process scan. Please try again." },
+      { status: 500 }
+    );
+  }
 }

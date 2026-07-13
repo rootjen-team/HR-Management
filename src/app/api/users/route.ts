@@ -8,26 +8,31 @@ import { createUserSchema } from "@/lib/validations";
 import { hashPassword } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
-  const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "users:create_admin")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  try {
+    const user = await getAuthFromRequest(request);
+    if (!requireAuth(user) || !requirePermission(user, "users:create_admin")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const result = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        fullName: users.fullName,
+        roleName: roles.name,
+        mustChangePassword: users.mustChangePassword,
+        isActive: users.isActive,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .innerJoin(roles, eq(users.roleId, roles.id))
+      .orderBy(users.fullName);
+
+    return NextResponse.json(result);
+  } catch (error) {
+    console.error("Users GET error:", error);
+    return NextResponse.json({ error: "Failed to fetch users" }, { status: 500 });
   }
-
-  const result = await db
-    .select({
-      id: users.id,
-      email: users.email,
-      fullName: users.fullName,
-      roleName: roles.name,
-      mustChangePassword: users.mustChangePassword,
-      isActive: users.isActive,
-      createdAt: users.createdAt,
-    })
-    .from(users)
-    .innerJoin(roles, eq(users.roleId, roles.id))
-    .orderBy(users.fullName);
-
-  return NextResponse.json(result);
 }
 
 export async function POST(request: NextRequest) {
