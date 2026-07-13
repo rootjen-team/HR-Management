@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { staff, attendance, attendanceLogs, shifts } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
 import { scanAttendanceSchema } from "@/lib/validations";
-import { getMinimumCheckoutGapHours } from "@/lib/settings";
+import { getMinimumCheckoutGapMinutes } from "@/lib/settings";
 import { getTodayDate, parseDateString } from "@/lib/utils";
 
 export async function POST(request: NextRequest) {
@@ -135,16 +135,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const minGapHours = await getMinimumCheckoutGapHours();
+    const minGapMinutes = await getMinimumCheckoutGapMinutes();
     const checkInTime = new Date(existing[0].checkIn);
-    const hoursWorked = (now.getTime() - checkInTime.getTime()) / (1000 * 60 * 60);
+    const minutesWorked = (now.getTime() - checkInTime.getTime()) / (1000 * 60);
+    const hoursWorked = minutesWorked / 60;
 
-    if (hoursWorked < minGapHours) {
+    if (minutesWorked < minGapMinutes) {
+      const gapLabel =
+        minGapMinutes >= 60
+          ? `${minGapMinutes / 60} hour(s)`
+          : `${minGapMinutes} minute(s)`;
       return NextResponse.json(
         {
-          error: `Early checkout - minimum ${minGapHours} hour(s) required`,
+          error: `Early checkout - minimum ${gapLabel} required before checkout`,
           staffName: staffMember[0].fullName,
           hoursWorked: Math.round(hoursWorked * 100) / 100,
+          code: "EARLY_CHECKOUT",
         },
         { status: 400 }
       );

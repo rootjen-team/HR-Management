@@ -18,9 +18,22 @@ export async function getSetting(key: string, defaultValue: string = ""): Promis
   return value;
 }
 
+export async function getMinimumCheckoutGapMinutes(): Promise<number> {
+  const value = await getSetting("minimum_checkout_gap_value", "");
+  const unit = await getSetting("minimum_checkout_gap_unit", "");
+
+  if (value && unit) {
+    const num = parseFloat(value) || 0;
+    return unit === "hours" ? num * 60 : num;
+  }
+
+  const legacyHours = await getSetting("minimum_checkout_gap_hours", "1");
+  return (parseFloat(legacyHours) || 1) * 60;
+}
+
 export async function getMinimumCheckoutGapHours(): Promise<number> {
-  const value = await getSetting("minimum_checkout_gap_hours", "1");
-  return parseFloat(value) || 1;
+  const minutes = await getMinimumCheckoutGapMinutes();
+  return minutes / 60;
 }
 
 export async function getCompanyName(): Promise<string> {

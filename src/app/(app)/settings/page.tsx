@@ -10,7 +10,15 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { DatabaseMaintenance } from "@/components/settings/database-maintenance";
 
 interface Section {
@@ -24,28 +32,38 @@ export default function SettingsPage() {
   const [sections, setSections] = useState<Section[]>([]);
   const [newSectionName, setNewSectionName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [fetching, setFetching] = useState(true);
+  const [gapUnit, setGapUnit] = useState<"hours" | "minutes">("hours");
 
   const {
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<SettingsInput>({
     resolver: zodResolver(settingsSchema),
   });
 
   useEffect(() => {
+    setFetching(true);
     fetch("/api/settings")
       .then((res) => res.json())
       .then((data) => {
+        const unit = (data.minimum_checkout_gap_unit as "hours" | "minutes") || "hours";
+        setGapUnit(unit);
         reset({
-          minimum_checkout_gap_hours: parseFloat(data.minimum_checkout_gap_hours || "1"),
+          minimum_checkout_gap_value: parseFloat(
+            data.minimum_checkout_gap_value || data.minimum_checkout_gap_hours || "1"
+          ),
+          minimum_checkout_gap_unit: unit,
           company_name: data.company_name || "Dine n Me",
           timezone: data.timezone || "Asia/Colombo",
           grace_minutes: parseInt(data.grace_minutes || "15"),
           qr_expiry_hours: parseInt(data.qr_expiry_hours || "0"),
         });
-      });
+      })
+      .finally(() => setFetching(false));
 
     fetchSections();
   }, [reset]);
@@ -94,6 +112,14 @@ export default function SettingsPage() {
     }
   };
 
+  if (fetching) {
+    return (
+      <div className="flex justify-center py-24">
+        <LoadingSpinner useLogo size="lg" label="Loading settings..." />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 max-w-2xl">
       <div>
@@ -120,10 +146,37 @@ export default function SettingsPage() {
                   <Input id="company_name" {...register("company_name")} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="minimum_checkout_gap_hours">Minimum Checkout Gap (hours)</Label>
-                  <Input id="minimum_checkout_gap_hours" type="number" step="0.5" {...register("minimum_checkout_gap_hours")} />
-                  {errors.minimum_checkout_gap_hours && (
-                    <p className="text-sm text-destructive">{errors.minimum_checkout_gap_hours.message}</p>
+                  <Label>Minimum Checkout Duration</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="minimum_checkout_gap_value"
+                      type="number"
+                      step={gapUnit === "hours" ? "0.5" : "1"}
+                      min={0}
+                      className="flex-1"
+                      {...register("minimum_checkout_gap_value")}
+                    />
+                    <Select
+                      value={gapUnit}
+                      onValueChange={(v: "hours" | "minutes") => {
+                        setGapUnit(v);
+                        setValue("minimum_checkout_gap_unit", v);
+                      }}
+                    >
+                      <SelectTrigger className="w-32">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="hours">Hours</SelectItem>
+                        <SelectItem value="minutes">Minutes</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Staff must work at least this duration before checkout (default: 1 hour)
+                  </p>
+                  {errors.minimum_checkout_gap_value && (
+                    <p className="text-sm text-destructive">{errors.minimum_checkout_gap_value.message}</p>
                   )}
                 </div>
                 <div className="space-y-2">
@@ -139,7 +192,14 @@ export default function SettingsPage() {
                   <Input id="qr_expiry_hours" type="number" {...register("qr_expiry_hours")} />
                 </div>
                 <Button type="submit" disabled={loading}>
-                  {loading ? "Saving..." : "Save Settings"}
+                  {loading ? (
+                    <span className="flex items-center gap-2">
+                      <LoadingSpinner size="sm" />
+                      Saving...
+                    </span>
+                  ) : (
+                    "Save Settings"
+                  )}
                 </Button>
               </form>
             </CardContent>

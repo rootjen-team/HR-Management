@@ -65,16 +65,23 @@ async function seed() {
 
   const shiftData = [
     {
-      name: "Morning Shift",
-      startTime: "10:30:00",
-      endTime: "23:00:00",
+      name: "Day Shift",
+      startTime: "08:30:00",
+      endTime: "22:00:00",
       gracePeriodMinutes: 15,
       lateThresholdMinutes: 30,
     },
     {
-      name: "Evening Shift",
-      startTime: "15:00:00",
-      endTime: "23:00:00",
+      name: "Extended Shift",
+      startTime: "10:30:00",
+      endTime: "20:30:00",
+      gracePeriodMinutes: 15,
+      lateThresholdMinutes: 30,
+    },
+    {
+      name: "Night Shift",
+      startTime: "10:30:00",
+      endTime: "08:30:00",
       gracePeriodMinutes: 15,
       lateThresholdMinutes: 30,
     },
@@ -89,6 +96,8 @@ async function seed() {
   }
 
   const settingsData = [
+    { key: "minimum_checkout_gap_value", value: "1" },
+    { key: "minimum_checkout_gap_unit", value: "hours" },
     { key: "minimum_checkout_gap_hours", value: "1" },
     { key: "company_name", value: "Dine n Me" },
     { key: "timezone", value: "Asia/Colombo" },
