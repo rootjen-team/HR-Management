@@ -158,7 +158,7 @@ export function StaffForm({ staffId }: StaffFormProps) {
           title: "Staff Created",
           description: `Employee No: ${result.employeeNo} has been assigned successfully.`,
         });
-        router.push("/staff");
+        router.push(`/staff/${result.id}`);
       }
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
