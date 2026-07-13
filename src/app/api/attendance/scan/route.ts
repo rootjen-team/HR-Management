@@ -1,0 +1,178 @@
+import { NextRequest, NextResponse } from "next/server";
+import { eq, and } from "drizzle-orm";
+import { db } from "@/db";
+import { staff, attendance, attendanceLogs, shifts } from "@/db/schema";
+import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
+import { scanAttendanceSchema } from "@/lib/validations";
+import { getMinimumCheckoutGapHours } from "@/lib/settings";
+import { getTodayDate, parseDateString } from "@/lib/utils";
+
+export async function POST(request: NextRequest) {
+  const user = await getAuthFromRequest(request);
+  if (!requireAuth(user) || !requirePermission(user, "attendance:scan")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const body = await request.json();
+  const parsed = scanAttendanceSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Validation failed", details: parsed.error.flatten() },
+      { status: 400 }
+    );
+  }
+
+  const { staffId, type } = parsed.data;
+  const today = getTodayDate();
+  const now = new Date();
+
+  const staffMember = await db
+    .select({
+      id: staff.id,
+      fullName: staff.fullName,
+      employeeNo: staff.employeeNo,
+      status: staff.status,
+      defaultShiftId: staff.defaultShiftId,
+      shiftStartTime: shifts.startTime,
+      gracePeriodMinutes: shifts.gracePeriodMinutes,
+      lateThresholdMinutes: shifts.lateThresholdMinutes,
+    })
+    .from(staff)
+    .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
+    .where(eq(staff.id, staffId))
+    .limit(1);
+
+  if (staffMember.length === 0) {
+    return NextResponse.json({ error: "Invalid QR code - staff not found" }, { status: 404 });
+  }
+
+  if (staffMember[0].status !== "active") {
+    return NextResponse.json({ error: "Staff member is inactive" }, { status: 400 });
+  }
+
+  const existing = await db
+    .select()
+    .from(attendance)
+    .where(and(eq(attendance.staffId, staffId), eq(attendance.date, parseDateString(today))))
+    .limit(1);
+
+  if (type === "check_in") {
+    if (existing.length > 0 && existing[0].checkIn) {
+      return NextResponse.json(
+        { error: "Duplicate scan - already checked in today", staffName: staffMember[0].fullName },
+        { status: 400 }
+      );
+    }
+
+    let status: "present" | "late" = "present";
+    if (staffMember[0].shiftStartTime) {
+      const [hours, minutes] = staffMember[0].shiftStartTime.split(":").map(Number);
+      const shiftStart = new Date(now);
+      shiftStart.setHours(hours, minutes, 0, 0);
+      const graceEnd = new Date(shiftStart.getTime() + (staffMember[0].gracePeriodMinutes || 15) * 60000);
+      const lateEnd = new Date(shiftStart.getTime() + (staffMember[0].lateThresholdMinutes || 30) * 60000);
+
+      if (now > lateEnd) status = "late";
+      else if (now > graceEnd) status = "late";
+    }
+
+    if (existing.length > 0) {
+      await db
+        .update(attendance)
+        .set({ checkIn: now, status: status === "late" ? "late" : "working" })
+        .where(eq(attendance.id, existing[0].id));
+
+      await db.insert(attendanceLogs).values({
+        attendanceId: existing[0].id,
+        staffId,
+        action: "check_in",
+        performedBy: user.userId,
+      });
+    } else {
+      const result = await db.insert(attendance).values({
+        staffId,
+        date: parseDateString(today),
+        checkIn: now,
+        status: status === "late" ? "late" : "working",
+        manual: false,
+      });
+
+      const insertId = result[0].insertId;
+
+      await db.insert(attendanceLogs).values({
+        attendanceId: insertId,
+        staffId,
+        action: "check_in",
+        performedBy: user.userId,
+      });
+    }
+
+    await createAuditLog(user.userId, "check_in", "attendance", staffId, `${staffMember[0].fullName} checked in`);
+
+    return NextResponse.json({
+      success: true,
+      message: `${staffMember[0].fullName} checked in successfully`,
+      staffName: staffMember[0].fullName,
+      type: "check_in",
+      status,
+      time: now.toISOString(),
+    });
+  }
+
+  if (type === "check_out") {
+    if (existing.length === 0 || !existing[0].checkIn) {
+      return NextResponse.json(
+        { error: "Cannot check out - not checked in today", staffName: staffMember[0].fullName },
+        { status: 400 }
+      );
+    }
+
+    if (existing[0].checkOut) {
+      return NextResponse.json(
+        { error: "Duplicate scan - already checked out today", staffName: staffMember[0].fullName },
+        { status: 400 }
+      );
+    }
+
+    const minGapHours = await getMinimumCheckoutGapHours();
+    const checkInTime = new Date(existing[0].checkIn);
+    const hoursWorked = (now.getTime() - checkInTime.getTime()) / (1000 * 60 * 60);
+
+    if (hoursWorked < minGapHours) {
+      return NextResponse.json(
+        {
+          error: `Early checkout - minimum ${minGapHours} hour(s) required`,
+          staffName: staffMember[0].fullName,
+          hoursWorked: Math.round(hoursWorked * 100) / 100,
+        },
+        { status: 400 }
+      );
+    }
+
+    await db
+      .update(attendance)
+      .set({ checkOut: now, status: "checked_out" })
+      .where(eq(attendance.id, existing[0].id));
+
+    await db.insert(attendanceLogs).values({
+      attendanceId: existing[0].id,
+      staffId,
+      action: "check_out",
+      performedBy: user.userId,
+    });
+
+    await createAuditLog(user.userId, "check_out", "attendance", staffId, `${staffMember[0].fullName} checked out`);
+
+    return NextResponse.json({
+      success: true,
+      message: `${staffMember[0].fullName} checked out successfully`,
+      staffName: staffMember[0].fullName,
+      type: "check_out",
+      time: now.toISOString(),
+      hoursWorked: Math.round(hoursWorked * 100) / 100,
+    });
+  }
+
+  return NextResponse.json({ error: "Invalid scan type" }, { status: 400 });
+}

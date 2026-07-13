@@ -1,0 +1,184 @@
+import {
+  mysqlTable,
+  varchar,
+  text,
+  timestamp,
+  boolean,
+  int,
+  date,
+  time,
+  mysqlEnum,
+  index,
+} from "drizzle-orm/mysql-core";
+import { relations } from "drizzle-orm";
+
+export const roles = mysqlTable("roles", {
+  id: int("id").primaryKey().autoincrement(),
+  name: varchar("name", { length: 50 }).notNull().unique(),
+  description: text("description"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const users = mysqlTable("users", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  email: varchar("email", { length: 255 }).notNull().unique(),
+  passwordHash: varchar("password_hash", { length: 255 }).notNull(),
+  fullName: varchar("full_name", { length: 255 }).notNull(),
+  roleId: int("role_id")
+    .notNull()
+    .references(() => roles.id),
+  mustChangePassword: boolean("must_change_password").default(false).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});
+
+export const passwordHistory = mysqlTable("password_history", {
+  id: int("id").primaryKey().autoincrement(),
+  userId: varchar("user_id", { length: 36 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  passwordHash: varchar("password_hash", { length: 255 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const sections = mysqlTable("sections", {
+  id: int("id").primaryKey().autoincrement(),
+  name: varchar("name", { length: 100 }).notNull().unique(),
+  description: text("description"),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});
+
+export const shifts = mysqlTable("shifts", {
+  id: int("id").primaryKey().autoincrement(),
+  name: varchar("name", { length: 100 }).notNull(),
+  startTime: time("start_time").notNull(),
+  endTime: time("end_time").notNull(),
+  gracePeriodMinutes: int("grace_period_minutes").default(15).notNull(),
+  lateThresholdMinutes: int("late_threshold_minutes").default(30).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});
+
+export const staff = mysqlTable(
+  "staff",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    employeeNo: varchar("employee_no", { length: 50 }).notNull().unique(),
+    fullName: varchar("full_name", { length: 255 }).notNull(),
+    mobile: varchar("mobile", { length: 20 }),
+    nic: varchar("nic", { length: 20 }),
+    gender: mysqlEnum("gender", ["male", "female", "other"]),
+    sectionId: int("section_id").references(() => sections.id),
+    designation: varchar("designation", { length: 100 }),
+    defaultShiftId: int("default_shift_id").references(() => shifts.id),
+    status: mysqlEnum("status", ["active", "inactive"]).default("active").notNull(),
+    qrCode: text("qr_code"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => ({
+    employeeNoIdx: index("employee_no_idx").on(table.employeeNo),
+    statusIdx: index("status_idx").on(table.status),
+  })
+);
+
+export const attendance = mysqlTable(
+  "attendance",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    staffId: varchar("staff_id", { length: 36 })
+      .notNull()
+      .references(() => staff.id),
+    date: date("date").notNull(),
+    checkIn: timestamp("check_in"),
+    checkOut: timestamp("check_out"),
+    status: mysqlEnum("status", [
+      "present",
+      "absent",
+      "late",
+      "working",
+      "checked_out",
+    ])
+      .default("absent")
+      .notNull(),
+    manual: boolean("manual").default(false).notNull(),
+    createdBy: varchar("created_by", { length: 36 }).references(() => users.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => ({
+    staffDateIdx: index("staff_date_idx").on(table.staffId, table.date),
+  })
+);
+
+export const attendanceLogs = mysqlTable("attendance_logs", {
+  id: int("id").primaryKey().autoincrement(),
+  attendanceId: int("attendance_id")
+    .notNull()
+    .references(() => attendance.id),
+  staffId: varchar("staff_id", { length: 36 })
+    .notNull()
+    .references(() => staff.id),
+  action: mysqlEnum("action", ["check_in", "check_out", "manual_edit"]).notNull(),
+  performedBy: varchar("performed_by", { length: 36 }).references(() => users.id),
+  reason: text("reason"),
+  metadata: text("metadata"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const systemSettings = mysqlTable("system_settings", {
+  id: int("id").primaryKey().autoincrement(),
+  key: varchar("key", { length: 100 }).notNull().unique(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});
+
+export const auditLogs = mysqlTable("audit_logs", {
+  id: int("id").primaryKey().autoincrement(),
+  userId: varchar("user_id", { length: 36 }).references(() => users.id),
+  action: varchar("action", { length: 100 }).notNull(),
+  entity: varchar("entity", { length: 100 }),
+  entityId: varchar("entity_id", { length: 100 }),
+  details: text("details"),
+  ipAddress: varchar("ip_address", { length: 45 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const holidays = mysqlTable("holidays", {
+  id: int("id").primaryKey().autoincrement(),
+  name: varchar("name", { length: 255 }).notNull(),
+  date: date("date").notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const usersRelations = relations(users, ({ one, many }) => ({
+  role: one(roles, { fields: [users.roleId], references: [roles.id] }),
+  passwordHistory: many(passwordHistory),
+}));
+
+export const staffRelations = relations(staff, ({ one, many }) => ({
+  section: one(sections, { fields: [staff.sectionId], references: [sections.id] }),
+  defaultShift: one(shifts, { fields: [staff.defaultShiftId], references: [shifts.id] }),
+  attendance: many(attendance),
+}));
+
+export const attendanceRelations = relations(attendance, ({ one, many }) => ({
+  staff: one(staff, { fields: [attendance.staffId], references: [staff.id] }),
+  createdByUser: one(users, { fields: [attendance.createdBy], references: [users.id] }),
+  logs: many(attendanceLogs),
+}));
+
+export type User = typeof users.$inferSelect;
+export type Role = typeof roles.$inferSelect;
+export type Staff = typeof staff.$inferSelect;
+export type Attendance = typeof attendance.$inferSelect;
+export type Section = typeof sections.$inferSelect;
+export type Shift = typeof shifts.$inferSelect;
+export type SystemSetting = typeof systemSettings.$inferSelect;
+export type AuditLog = typeof auditLogs.$inferSelect;

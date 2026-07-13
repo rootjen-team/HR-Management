@@ -1,0 +1,32 @@
+import { db } from "@/db";
+import { systemSettings } from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+const cache = new Map<string, string>();
+
+export async function getSetting(key: string, defaultValue: string = ""): Promise<string> {
+  if (cache.has(key)) return cache.get(key)!;
+
+  const result = await db
+    .select()
+    .from(systemSettings)
+    .where(eq(systemSettings.key, key))
+    .limit(1);
+
+  const value = result.length > 0 ? result[0].value : defaultValue;
+  cache.set(key, value);
+  return value;
+}
+
+export async function getMinimumCheckoutGapHours(): Promise<number> {
+  const value = await getSetting("minimum_checkout_gap_hours", "1");
+  return parseFloat(value) || 1;
+}
+
+export async function getCompanyName(): Promise<string> {
+  return getSetting("company_name", "Dine n Me");
+}
+
+export function clearSettingsCache() {
+  cache.clear();
+}

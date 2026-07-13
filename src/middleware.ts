@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from "next/server";
+import { verifyToken } from "@/lib/jwt";
+import { canAccessRoute } from "@/lib/permissions";
+import type { RoleName } from "@/lib/permissions";
+
+const PUBLIC_PATHS = ["/login", "/api/auth/login"];
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (
+    PUBLIC_PATHS.some((p) => pathname.startsWith(p)) ||
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/favicon") ||
+    pathname.endsWith(".ico")
+  ) {
+    return NextResponse.next();
+  }
+
+  const token = request.cookies.get("auth_token")?.value;
+
+  if (!token) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  const payload = await verifyToken(token);
+  if (!payload) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Invalid token" }, { status: 401 });
+    }
+    const response = NextResponse.redirect(new URL("/login", request.url));
+    response.cookies.delete("auth_token");
+    return response;
+  }
+
+  if (payload.mustChangePassword && !pathname.startsWith("/change-password") && !pathname.startsWith("/api/auth/change-password")) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Password change required" }, { status: 403 });
+    }
+    return NextResponse.redirect(new URL("/change-password", request.url));
+  }
+
+  if (!canAccessRoute(payload.role as RoleName, pathname)) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
+
+  const response = NextResponse.next();
+  response.headers.set("x-user-id", payload.userId);
+  response.headers.set("x-user-role", payload.role);
+  return response;
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+};

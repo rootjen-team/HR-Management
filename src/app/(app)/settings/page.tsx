@@ -1,0 +1,180 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { settingsSchema, type SettingsInput } from "@/lib/validations";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "@/hooks/use-toast";
+
+interface Section {
+  id: number;
+  name: string;
+  description?: string;
+  isActive: boolean;
+}
+
+export default function SettingsPage() {
+  const [sections, setSections] = useState<Section[]>([]);
+  const [newSectionName, setNewSectionName] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<SettingsInput>({
+    resolver: zodResolver(settingsSchema),
+  });
+
+  useEffect(() => {
+    fetch("/api/settings")
+      .then((res) => res.json())
+      .then((data) => {
+        reset({
+          minimum_checkout_gap_hours: parseFloat(data.minimum_checkout_gap_hours || "1"),
+          company_name: data.company_name || "Dine n Me",
+          timezone: data.timezone || "Asia/Colombo",
+          grace_minutes: parseInt(data.grace_minutes || "15"),
+          qr_expiry_hours: parseInt(data.qr_expiry_hours || "0"),
+        });
+      });
+
+    fetchSections();
+  }, [reset]);
+
+  const fetchSections = () => {
+    fetch("/api/sections").then((res) => res.json()).then(setSections);
+  };
+
+  const onSubmitSettings = async (data: SettingsInput) => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+
+      if (!res.ok) {
+        toast({ title: "Failed", description: "Could not save settings", variant: "destructive" });
+        return;
+      }
+
+      toast({ title: "Success", description: "Settings saved" });
+    } catch {
+      toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const addSection = async () => {
+    if (!newSectionName.trim()) return;
+
+    const res = await fetch("/api/sections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newSectionName }),
+    });
+
+    if (res.ok) {
+      toast({ title: "Success", description: "Section created" });
+      setNewSectionName("");
+      fetchSections();
+    } else {
+      toast({ title: "Failed", description: "Could not create section", variant: "destructive" });
+    }
+  };
+
+  return (
+    <div className="space-y-6 max-w-2xl">
+      <div>
+        <h1 className="text-3xl font-bold">Settings</h1>
+        <p className="text-muted-foreground">System configuration and section management</p>
+      </div>
+
+      <Tabs defaultValue="general">
+        <TabsList>
+          <TabsTrigger value="general">General</TabsTrigger>
+          <TabsTrigger value="sections">Sections</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="general">
+          <Card>
+            <CardHeader>
+              <CardTitle>System Settings</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSubmit(onSubmitSettings)} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="company_name">Company Name</Label>
+                  <Input id="company_name" {...register("company_name")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="minimum_checkout_gap_hours">Minimum Checkout Gap (hours)</Label>
+                  <Input id="minimum_checkout_gap_hours" type="number" step="0.5" {...register("minimum_checkout_gap_hours")} />
+                  {errors.minimum_checkout_gap_hours && (
+                    <p className="text-sm text-destructive">{errors.minimum_checkout_gap_hours.message}</p>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="grace_minutes">Grace Period (minutes)</Label>
+                  <Input id="grace_minutes" type="number" {...register("grace_minutes")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="timezone">Timezone</Label>
+                  <Input id="timezone" {...register("timezone")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="qr_expiry_hours">QR Expiry (hours, 0 = no expiry)</Label>
+                  <Input id="qr_expiry_hours" type="number" {...register("qr_expiry_hours")} />
+                </div>
+                <Button type="submit" disabled={loading}>
+                  {loading ? "Saving..." : "Save Settings"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="sections">
+          <Card>
+            <CardHeader>
+              <CardTitle>Section Management</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex gap-2">
+                <Input
+                  placeholder="New section name"
+                  value={newSectionName}
+                  onChange={(e) => setNewSectionName(e.target.value)}
+                />
+                <Button onClick={addSection}>Add Section</Button>
+              </div>
+              <div className="space-y-2">
+                {sections.map((s) => (
+                  <div key={s.id} className="flex items-center justify-between p-3 border rounded-lg">
+                    <div>
+                      <p className="font-medium">{s.name}</p>
+                      {s.description && <p className="text-sm text-muted-foreground">{s.description}</p>}
+                    </div>
+                    <Badge variant={s.isActive ? "success" : "secondary"}>
+                      {s.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

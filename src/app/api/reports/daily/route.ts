@@ -1,0 +1,171 @@
+import { NextRequest, NextResponse } from "next/server";
+import { eq, and, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { staff, attendance, sections } from "@/db/schema";
+import { getAuthFromRequest, requireAuth, requirePermission } from "@/lib/api-utils";
+import { getTodayDate, parseDateString } from "@/lib/utils";
+
+export async function GET(request: NextRequest) {
+  const user = await getAuthFromRequest(request);
+  if (!requireAuth(user)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const date = searchParams.get("date") || getTodayDate();
+  const sectionId = searchParams.get("sectionId");
+  const type = searchParams.get("type") || "daily";
+
+  if (type === "dashboard") {
+    const totalStaff = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(staff)
+      .where(eq(staff.status, "active"));
+
+    const todayAttendance = await db
+      .select({
+        status: attendance.status,
+        count: sql<number>`count(*)`,
+      })
+      .from(attendance)
+      .where(eq(attendance.date, parseDateString(date)))
+      .groupBy(attendance.status);
+
+    const statusCounts: Record<string, number> = {
+      present: 0,
+      absent: 0,
+      late: 0,
+      working: 0,
+      checked_out: 0,
+    };
+
+    todayAttendance.forEach((row) => {
+      statusCounts[row.status] = Number(row.count);
+    });
+
+    const totalActive = Number(totalStaff[0]?.count || 0);
+    const accounted = Object.values(statusCounts).reduce((a, b) => a + b, 0);
+    statusCounts.absent = Math.max(0, totalActive - accounted + statusCounts.absent);
+
+    const weeklyTrend = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split("T")[0];
+
+      const dayData = await db
+        .select({
+          status: attendance.status,
+          count: sql<number>`count(*)`,
+        })
+        .from(attendance)
+        .where(eq(attendance.date, parseDateString(dateStr)))
+        .groupBy(attendance.status);
+
+      const present = dayData
+        .filter((r) => ["present", "working", "checked_out", "late"].includes(r.status))
+        .reduce((sum, r) => sum + Number(r.count), 0);
+
+      weeklyTrend.push({
+        date: dateStr,
+        day: d.toLocaleDateString("en-GB", { weekday: "short" }),
+        present,
+        absent: Math.max(0, totalActive - present),
+      });
+    }
+
+    return NextResponse.json({
+      totalStaff: totalActive,
+      ...statusCounts,
+      checkedIn: statusCounts.working + statusCounts.late,
+      weeklyTrend,
+    });
+  }
+
+  if (!requirePermission(user, "attendance:reports") && !requirePermission(user, "attendance:view_today")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const conditions = [eq(attendance.date, parseDateString(date))];
+  if (sectionId) conditions.push(eq(staff.sectionId, parseInt(sectionId)));
+
+  const records = await db
+    .select({
+      id: attendance.id,
+      staffId: attendance.staffId,
+      employeeNo: staff.employeeNo,
+      fullName: staff.fullName,
+      sectionName: sections.name,
+      date: attendance.date,
+      checkIn: attendance.checkIn,
+      checkOut: attendance.checkOut,
+      status: attendance.status,
+      manual: attendance.manual,
+    })
+    .from(attendance)
+    .innerJoin(staff, eq(attendance.staffId, staff.id))
+    .leftJoin(sections, eq(staff.sectionId, sections.id))
+    .where(and(...conditions))
+    .orderBy(staff.fullName);
+
+  if (type === "late") {
+    const lateRecords = records.filter((r) => r.status === "late");
+    return NextResponse.json({ date, records: lateRecords, count: lateRecords.length });
+  }
+
+  if (type === "missing_checkout") {
+    const missing = records.filter((r) => r.checkIn && !r.checkOut && r.status !== "checked_out");
+    return NextResponse.json({ date, records: missing, count: missing.length });
+  }
+
+  if (type === "overtime") {
+    const overtime = records
+      .filter((r) => r.checkIn && r.checkOut)
+      .map((r) => {
+        const hours =
+          (new Date(r.checkOut!).getTime() - new Date(r.checkIn!).getTime()) / (1000 * 60 * 60);
+        return { ...r, hoursWorked: Math.round(hours * 100) / 100 };
+      })
+      .filter((r) => r.hoursWorked > 8);
+    return NextResponse.json({ date, records: overtime, count: overtime.length });
+  }
+
+  const allActiveStaff = await db
+    .select({
+      id: staff.id,
+      employeeNo: staff.employeeNo,
+      fullName: staff.fullName,
+      sectionName: sections.name,
+    })
+    .from(staff)
+    .leftJoin(sections, eq(staff.sectionId, sections.id))
+    .where(
+      sectionId
+        ? and(eq(staff.status, "active"), eq(staff.sectionId, parseInt(sectionId)))
+        : eq(staff.status, "active")
+    );
+
+  const attendedIds = new Set(records.map((r) => r.staffId));
+  const absentStaff = allActiveStaff
+    .filter((s) => !attendedIds.has(s.id))
+    .map((s) => ({
+      staffId: s.id,
+      employeeNo: s.employeeNo,
+      fullName: s.fullName,
+      sectionName: s.sectionName,
+      status: "absent" as const,
+    }));
+
+  return NextResponse.json({
+    date,
+    records: [...records, ...absentStaff],
+    summary: {
+      total: allActiveStaff.length,
+      present: records.filter((r) => ["present", "working", "checked_out"].includes(r.status)).length,
+      late: records.filter((r) => r.status === "late").length,
+      working: records.filter((r) => r.status === "working").length,
+      checkedOut: records.filter((r) => r.status === "checked_out").length,
+      absent: absentStaff.length,
+    },
+  });
+}
