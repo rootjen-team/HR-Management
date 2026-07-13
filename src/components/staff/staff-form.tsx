@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { staffSchema, type StaffInput } from "@/lib/validations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TimeInput } from "@/components/ui/time-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +21,7 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { formatShiftInterval, normalizeTimeForInput } from "@/lib/time-utils";
-import { Clock, User, Briefcase } from "lucide-react";
+import { Clock, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface Section {
@@ -209,97 +210,79 @@ export function StaffForm({ staffId }: StaffFormProps) {
       <Card>
         <CardHeader className="pb-4">
           <div className="flex items-center gap-2">
-            <Briefcase className="h-5 w-5 text-primary" />
-            <div>
-              <CardTitle className="text-lg">Work Details</CardTitle>
-              <CardDescription>Section and employment status</CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label>Section</Label>
-            <Select
-              onValueChange={(v) => setValue("sectionId", parseInt(v))}
-              value={watch("sectionId")?.toString() || ""}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select section" />
-              </SelectTrigger>
-              <SelectContent>
-                {sections.map((s) => (
-                  <SelectItem key={s.id} value={s.id.toString()}>
-                    {s.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>Status *</Label>
-            <div className="flex gap-6 pt-2">
-              {(["active", "inactive"] as const).map((value) => (
-                <label key={value} className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="status"
-                    value={value}
-                    checked={status === value}
-                    onChange={() => setValue("status", value, { shouldValidate: true })}
-                    className="h-4 w-4 accent-primary"
-                  />
-                  <span className={cn("text-sm capitalize", value === "active" ? "text-green-700" : "text-muted-foreground")}>
-                    {value}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="pb-4">
-          <div className="flex items-center gap-2">
             <Clock className="h-5 w-5 text-primary" />
             <div>
-              <CardTitle className="text-lg">Default Shift Time</CardTitle>
-              <CardDescription>Set the usual working hours for this staff member</CardDescription>
+              <CardTitle className="text-lg">Work & Schedule</CardTitle>
+              <CardDescription>Section, shift hours, status, and notes</CardDescription>
             </div>
           </div>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <CardContent className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Section</Label>
+              <Select
+                onValueChange={(v) => setValue("sectionId", parseInt(v))}
+                value={watch("sectionId")?.toString() || ""}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select section" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sections.map((s) => (
+                    <SelectItem key={s.id} value={s.id.toString()}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Status *</Label>
+              <div className="flex gap-6 pt-2">
+                {(["active", "inactive"] as const).map((value) => (
+                  <label key={value} className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="status"
+                      value={value}
+                      checked={status === value}
+                      onChange={() => setValue("status", value, { shouldValidate: true })}
+                      className="h-4 w-4 accent-primary"
+                    />
+                    <span className={cn("text-sm capitalize", value === "active" ? "text-green-700" : "text-muted-foreground")}>
+                      {value}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
             <div className="space-y-2">
               <Label htmlFor="shiftStartTime">Start Time *</Label>
-              <Input id="shiftStartTime" type="time" {...register("shiftStartTime")} />
+              <TimeInput id="shiftStartTime" {...register("shiftStartTime")} />
               {errors.shiftStartTime && (
                 <p className="text-sm text-destructive">{errors.shiftStartTime.message}</p>
               )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="shiftEndTime">End Time *</Label>
-              <Input id="shiftEndTime" type="time" {...register("shiftEndTime")} />
+              <TimeInput id="shiftEndTime" {...register("shiftEndTime")} />
               {errors.shiftEndTime && (
                 <p className="text-sm text-destructive">{errors.shiftEndTime.message}</p>
               )}
             </div>
           </div>
+
           {shiftStartTime && shiftEndTime && (
             <p className="text-sm text-muted-foreground rounded-md bg-muted/50 px-3 py-2">
               Shift interval: {formatShiftInterval(shiftStartTime, shiftEndTime)}
             </p>
           )}
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardHeader className="pb-4">
-          <CardTitle className="text-lg">Additional Notes</CardTitle>
-          <CardDescription>Optional remarks about this employee</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Textarea id="notes" {...register("notes")} placeholder="Any additional notes..." rows={3} />
+          <div className="space-y-2">
+            <Label htmlFor="notes">Notes</Label>
+            <Textarea id="notes" {...register("notes")} placeholder="Optional remarks..." rows={3} />
+          </div>
         </CardContent>
       </Card>
 

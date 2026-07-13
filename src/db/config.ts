@@ -8,6 +8,13 @@ export function getDbConfig() {
   return { host, port, user, password, database };
 }
 
+/** Shared hosting (e.g. sql12832903) often allows only ~5 connections per user total. */
+export function getPoolSize(): number {
+  const raw = Number(process.env.DB_POOL_SIZE || "1");
+  if (Number.isNaN(raw) || raw < 1) return 1;
+  return Math.min(Math.floor(raw), 3);
+}
+
 export function getDatabaseUrl(): string {
   const { host, port, user, password, database } = getDbConfig();
   const encodedPassword = encodeURIComponent(password);

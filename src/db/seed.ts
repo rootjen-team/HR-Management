@@ -51,7 +51,6 @@ async function seed() {
   const sectionData = [
     { name: "Kitchen", description: "Kitchen department" },
     { name: "Service", description: "Front of house service" },
-    { name: "Bar", description: "Bar and beverages" },
     { name: "Management", description: "Management team" },
   ];
 

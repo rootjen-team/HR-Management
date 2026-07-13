@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import Image from "next/image";
+import { LogoLoader } from "@/components/brand/logo-loader";
 
 interface LoadingSpinnerProps {
   size?: "sm" | "md" | "lg";
@@ -8,37 +8,23 @@ interface LoadingSpinnerProps {
   useLogo?: boolean;
 }
 
-const sizes = {
-  sm: { px: 16, className: "h-4 w-4" },
-  md: { px: 32, className: "h-8 w-8" },
-  lg: { px: 64, className: "h-16 w-16" },
-};
-
 export function LoadingSpinner({ size = "md", label, className, useLogo = false }: LoadingSpinnerProps) {
-  const config = sizes[size];
-
   if (useLogo) {
-    return (
-      <div className={cn("flex flex-col items-center gap-3", className)}>
-        <Image
-          src="/logo-spin.png"
-          alt="Loading"
-          width={config.px}
-          height={config.px}
-          unoptimized
-          className={cn("animate-spin object-contain", config.className)}
-        />
-        {label && <p className="text-sm text-muted-foreground">{label}</p>}
-      </div>
-    );
+    return <LogoLoader size={size} label={label} className={className} />;
   }
+
+  const sizes = {
+    sm: "h-4 w-4",
+    md: "h-8 w-8",
+    lg: "h-16 w-16",
+  };
 
   return (
     <div className={cn("flex flex-col items-center gap-2", className)}>
       <div
         className={cn(
           "animate-spin rounded-full border-2 border-primary border-t-transparent",
-          config.className
+          sizes[size]
         )}
       />
       {label && <p className="text-sm text-muted-foreground">{label}</p>}
