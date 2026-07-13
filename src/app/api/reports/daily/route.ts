@@ -37,6 +37,7 @@ export async function GET(request: NextRequest) {
       late: 0,
       working: 0,
       checked_out: 0,
+      leave: 0,
     };
 
     todayAttendance.forEach((row) => {
@@ -114,7 +115,9 @@ export async function GET(request: NextRequest) {
   }
 
   if (type === "missing_checkout") {
-    const missing = records.filter((r) => r.checkIn && !r.checkOut && r.status !== "checked_out");
+    const missing = records.filter(
+      (r) => r.checkIn && !r.checkOut && !["checked_out", "leave"].includes(r.status)
+    );
     return NextResponse.json({ date, records: missing, count: missing.length });
   }
 
@@ -165,6 +168,7 @@ export async function GET(request: NextRequest) {
       late: records.filter((r) => r.status === "late").length,
       working: records.filter((r) => r.status === "working").length,
       checkedOut: records.filter((r) => r.status === "checked_out").length,
+      leave: records.filter((r) => r.status === "leave").length,
       absent: absentStaff.length,
     },
   });

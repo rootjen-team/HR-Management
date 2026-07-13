@@ -82,6 +82,13 @@ export async function changePassword(
   const valid = await verifyPassword(currentPassword, user[0].passwordHash);
   if (!valid) return { success: false, error: "Current password is incorrect" };
 
+  if (await verifyPassword(newPassword, user[0].passwordHash)) {
+    return {
+      success: false,
+      error: "Cannot reuse your default or current password. Please choose a new password.",
+    };
+  }
+
   const history = await db
     .select()
     .from(passwordHistory)

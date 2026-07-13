@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { users, roles } from "@/db/schema";
+import { users, roles, passwordHistory } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
 import { createUserSchema } from "@/lib/validations";
 import { hashPassword } from "@/lib/auth";
@@ -67,6 +67,11 @@ export async function POST(request: NextRequest) {
     roleId: role[0].id,
     mustChangePassword: true,
     isActive: true,
+  });
+
+  await db.insert(passwordHistory).values({
+    userId,
+    passwordHash,
   });
 
   await createAuditLog(user.userId, "create_user", "user", userId, `Created ${parsed.data.role}: ${parsed.data.email}`);
