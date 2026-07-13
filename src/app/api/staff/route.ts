@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
-import QRCode from "qrcode";
+import { generateStaffQr } from "@/lib/staff-qr";
 import { eq, like, or, and } from "drizzle-orm";
 import { db } from "@/db";
 import { staff, sections, shifts } from "@/db/schema";
@@ -136,7 +136,7 @@ export async function POST(request: NextRequest) {
     const staffId = uuidv4();
     const employeeNo = await generateEmployeeNo();
     const fullName = buildFullName(parsed.data.firstName, parsed.data.lastName);
-    const qrDataUrl = await QRCode.toDataURL(staffId, { width: 300, margin: 2 });
+    const qrDataUrl = await generateStaffQr(staffId);
 
     const contactConflicts = await findStaffContactConflicts(parsed.data.mobile, parsed.data.nic);
     if (contactConflicts.length > 0) {

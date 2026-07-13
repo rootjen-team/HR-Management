@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import QRCode from "qrcode";
+import { generateStaffQr } from "@/lib/staff-qr";
+import { isLegacyQrCode, DEFAULT_QR_SIZE, EXPORT_QR_SIZE } from "@/lib/staff-qr-colors";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { staff } from "@/db/schema";
@@ -15,6 +16,10 @@ export async function GET(
   }
 
   const { id } = await params;
+  const sizeParam = request.nextUrl.searchParams.get("size");
+  const requestedSize = sizeParam
+    ? Math.min(Math.max(parseInt(sizeParam, 10) || DEFAULT_QR_SIZE, 256), EXPORT_QR_SIZE)
+    : null;
 
   const result = await db.select().from(staff).where(eq(staff.id, id)).limit(1);
   if (result.length === 0) {
@@ -22,8 +27,11 @@ export async function GET(
   }
 
   let qrCode = result[0].qrCode;
-  if (!qrCode) {
-    qrCode = await QRCode.toDataURL(id, { width: 300, margin: 2 });
+
+  if (requestedSize) {
+    qrCode = await generateStaffQr(id, requestedSize);
+  } else if (!qrCode || isLegacyQrCode(qrCode)) {
+    qrCode = await generateStaffQr(id);
     await db.update(staff).set({ qrCode }).where(eq(staff.id, id));
   }
 

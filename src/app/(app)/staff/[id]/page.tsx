@@ -10,6 +10,9 @@ import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { usePermissions } from "@/hooks/use-permissions";
+import { StaffIdCard } from "@/components/staff/staff-id-card";
+import { downloadStaffIdCard, exportStaffIdCardPng } from "@/lib/staff-id-card-export";
+import { isLegacyQrCode } from "@/lib/staff-qr-colors";
 
 interface StaffDetail {
   id: string;
@@ -36,6 +39,7 @@ export default function StaffDetailPage() {
   const id = params.id as string;
   const [staff, setStaff] = useState<StaffDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     fetch(`/api/staff/${id}`)
@@ -47,14 +51,50 @@ export default function StaffDetailPage() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  const downloadQR = async () => {
+  useEffect(() => {
+    if (!staff?.id) return;
+    if (!staff.qrCode || isLegacyQrCode(staff.qrCode)) {
+      fetch(`/api/staff/${id}/qr`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.qrCode) {
+            setStaff((prev) => (prev ? { ...prev, qrCode: data.qrCode } : prev));
+          }
+        });
+    }
+  }, [id, staff?.id, staff?.qrCode]);
+
+  const ensureQrCode = async (): Promise<string | null> => {
+    if (staff?.qrCode && !isLegacyQrCode(staff.qrCode)) return staff.qrCode;
     const res = await fetch(`/api/staff/${id}/qr`);
     const data = await res.json();
+    if (data.qrCode) {
+      setStaff((prev) => (prev ? { ...prev, qrCode: data.qrCode } : prev));
+      return data.qrCode;
+    }
+    return null;
+  };
 
-    const link = document.createElement("a");
-    link.href = data.qrCode;
-    link.download = `qr-${data.employeeNo}.png`;
-    link.click();
+  const downloadIdCard = async () => {
+    if (!staff) return;
+    setDownloading(true);
+    try {
+      const qrCode = (await ensureQrCode()) ?? staff.qrCode;
+      if (!qrCode) return;
+
+      const blob = await exportStaffIdCardPng({
+        staffId: staff.id,
+        fullName: staff.fullName,
+        employeeNo: staff.employeeNo,
+        designation: staff.designation || staff.sectionName,
+        qrCode,
+      });
+      downloadStaffIdCard(blob, staff.employeeNo);
+    } catch (error) {
+      console.error("ID card export failed:", error);
+    } finally {
+      setDownloading(false);
+    }
   };
 
   if (loading) {
@@ -72,7 +112,7 @@ export default function StaffDetailPage() {
       : staff.fullName;
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-4xl">
       <div className="flex items-center gap-4">
         <Link href="/staff">
           <Button variant="ghost" size="icon">
@@ -93,7 +133,7 @@ export default function StaffDetailPage() {
         )}
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-[1fr_auto]">
         <Card>
           <CardHeader>
             <CardTitle>Staff Details</CardTitle>
@@ -136,24 +176,32 @@ export default function StaffDetailPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="overflow-hidden">
           <CardHeader>
-            <CardTitle className="flex items-center justify-between">
-              QR Code
-              <Button variant="outline" size="sm" onClick={downloadQR}>
+            <CardTitle className="flex items-center justify-between gap-4">
+              Employee ID Card
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={downloadIdCard}
+                disabled={downloading || !staff.qrCode}
+              >
                 <Download className="h-4 w-4 mr-2" />
-                Download
+                {downloading ? "Exporting..." : "Download"}
               </Button>
             </CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col items-center">
+          <CardContent className="flex justify-center pb-8">
             {staff.qrCode ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={staff.qrCode} alt="Staff QR Code" className="w-64 h-64" />
+              <StaffIdCard
+                fullName={staff.fullName}
+                employeeNo={staff.employeeNo}
+                designation={staff.designation || staff.sectionName}
+                qrCode={staff.qrCode}
+              />
             ) : (
               <p className="text-muted-foreground">QR code not generated</p>
             )}
-            <p className="text-xs text-muted-foreground mt-4 font-mono">{staff.id}</p>
           </CardContent>
         </Card>
       </div>
