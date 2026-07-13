@@ -8,9 +8,13 @@ import { loginSchema, type LoginInput } from "@/lib/validations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { PasswordInput } from "@/components/ui/password-input";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { toast } from "@/hooks/use-toast";
 import { Logo } from "@/components/brand/logo";
+import { getDefaultRoute } from "@/lib/permissions";
+import type { RoleName } from "@/lib/permissions";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,17 +37,23 @@ export default function LoginPage() {
         body: JSON.stringify(data),
       });
 
-      const result = await res.json();
+      let result: { error?: string; user?: { mustChangePassword: boolean; role: RoleName } } = {};
+      try {
+        result = await res.json();
+      } catch {
+        toast({ title: "Error", description: "Server error - please try again", variant: "destructive" });
+        return;
+      }
 
       if (!res.ok) {
         toast({ title: "Login failed", description: result.error, variant: "destructive" });
         return;
       }
 
-      if (result.user.mustChangePassword) {
+      if (result.user?.mustChangePassword) {
         router.push("/change-password");
       } else {
-        router.push("/dashboard");
+        router.push(getDefaultRoute(result.user?.role || "admin"));
       }
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
@@ -54,12 +64,17 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-emerald-100 dark:from-gray-900 dark:to-gray-800 p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center space-y-4">
+      <Card className="w-full max-w-md shadow-lg border-green-100">
+        <CardHeader className="text-center space-y-4 pb-2">
           <div className="mx-auto flex justify-center py-2">
             <Logo variant="full" size="md" priority />
           </div>
-          <CardDescription>Login</CardDescription>
+          <div className="space-y-1">
+            <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-green-700 to-emerald-600 bg-clip-text text-transparent">
+              Login
+            </h1>
+            <p className="text-sm text-muted-foreground">Sign in to your account</p>
+          </div>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -70,11 +85,18 @@ export default function LoginPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" {...register("password")} />
+              <PasswordInput id="password" {...register("password")} />
               {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
             </div>
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "Signing in..." : "Sign In"}
+              {loading ? (
+                <span className="flex items-center gap-2">
+                  <LoadingSpinner size="sm" />
+                  Signing in...
+                </span>
+              ) : (
+                "Sign In"
+              )}
             </Button>
           </form>
         </CardContent>
