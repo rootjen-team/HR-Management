@@ -8,17 +8,42 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { ScanAlertDialog } from "@/components/attendance/scan-alert-dialog";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
 export default function AttendancePage() {
   const [scanType, setScanType] = useState<"check_in" | "check_out">("check_in");
   const [scanning, setScanning] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [alertOpen, setAlertOpen] = useState(false);
+  const [alertTitle, setAlertTitle] = useState("");
+  const [alertMessage, setAlertMessage] = useState("");
+  const [alertVariant, setAlertVariant] = useState<"success" | "error">("error");
   const [lastResult, setLastResult] = useState<{
     success: boolean;
     message: string;
     staffName?: string;
     time?: string;
   } | null>(null);
+
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const processingRef = useRef(false);
+  const lastScanRef = useRef<{ id: string; at: number } | null>(null);
+  const pausedRef = useRef(false);
+
+  const showAlert = (title: string, message: string, variant: "success" | "error" = "error") => {
+    setAlertTitle(title);
+    setAlertMessage(message);
+    setAlertVariant(variant);
+    setAlertOpen(true);
+    pausedRef.current = true;
+  };
+
+  const closeAlert = () => {
+    setAlertOpen(false);
+    pausedRef.current = false;
+    lastScanRef.current = null;
+  };
 
   const startScanner = async () => {
     try {
@@ -54,6 +79,21 @@ export default function AttendancePage() {
   };
 
   const handleScan = async (staffId: string) => {
+    if (processingRef.current || pausedRef.current) return;
+
+    const now = Date.now();
+    if (
+      lastScanRef.current &&
+      lastScanRef.current.id === staffId &&
+      now - lastScanRef.current.at < 5000
+    ) {
+      return;
+    }
+
+    processingRef.current = true;
+    setProcessing(true);
+    lastScanRef.current = { id: staffId, at: now };
+
     try {
       const res = await fetch("/api/attendance/scan", {
         method: "POST",
@@ -61,22 +101,32 @@ export default function AttendancePage() {
         body: JSON.stringify({ staffId, type: scanType }),
       });
 
-      const result = await res.json();
+      let result: { message?: string; error?: string; staffName?: string; time?: string } = {};
+      try {
+        result = await res.json();
+      } catch {
+        result = { error: "Server error - please try again" };
+      }
+
+      const message = res.ok ? result.message || "Success" : result.error || "Scan failed";
 
       setLastResult({
         success: res.ok,
-        message: res.ok ? result.message : result.error,
+        message,
         staffName: result.staffName,
         time: result.time,
       });
 
       if (res.ok) {
-        toast({ title: "Success", description: result.message });
+        toast({ title: "Success", description: message });
       } else {
-        toast({ title: "Scan Failed", description: result.error, variant: "destructive" });
+        showAlert("Scan Failed", message, "error");
       }
     } catch {
-      toast({ title: "Error", description: "Failed to process scan", variant: "destructive" });
+      showAlert("Error", "Failed to process scan. Please try again.", "error");
+    } finally {
+      processingRef.current = false;
+      setProcessing(false);
     }
   };
 
@@ -122,7 +172,13 @@ export default function AttendancePage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div id="qr-reader" className="w-full rounded-lg overflow-hidden" />
+          <div id="qr-reader" className="w-full rounded-lg overflow-hidden relative">
+            {processing && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/70">
+                <LoadingSpinner useLogo label="Processing scan..." />
+              </div>
+            )}
+          </div>
 
           <div className="flex gap-4">
             {!scanning ? (
@@ -153,7 +209,9 @@ export default function AttendancePage() {
                 className="flex h-9 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-sm"
                 placeholder="Staff UUID"
               />
-              <Button type="submit">Submit</Button>
+              <Button type="submit" disabled={processing}>
+                {processing ? <LoadingSpinner size="sm" /> : "Submit"}
+              </Button>
             </form>
           </div>
         </CardContent>
@@ -171,6 +229,14 @@ export default function AttendancePage() {
           </CardContent>
         </Card>
       )}
+
+      <ScanAlertDialog
+        open={alertOpen}
+        title={alertTitle}
+        message={alertMessage}
+        variant={alertVariant}
+        onClose={closeAlert}
+      />
     </div>
   );
 }

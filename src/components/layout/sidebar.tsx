@@ -22,7 +22,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { RoleName } from "@/lib/permissions";
-import { canAccessRoute } from "@/lib/permissions";
+import { canAccessRoute, isNavActive, ROLES } from "@/lib/permissions";
 import { Logo } from "@/components/brand/logo";
 
 interface SidebarProps {
@@ -34,10 +34,10 @@ interface SidebarProps {
 }
 
 const navItems = [
+  { href: "/attendance", label: "QR Scan", icon: QrCode },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/users", label: "Users", icon: UserCog },
   { href: "/staff", label: "Staff", icon: Users },
-  { href: "/attendance", label: "QR Scan", icon: QrCode },
   { href: "/attendance/manual", label: "Manual Entry", icon: ClipboardList },
   { href: "/attendance/reports", label: "Reports", icon: FileBarChart },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -51,6 +51,8 @@ export function Sidebar({ user }: SidebarProps) {
 
   const filteredNav = navItems.filter((item) => canAccessRoute(user.role, item.href));
 
+  const homeHref = user.role === ROLES.MANAGER ? "/attendance" : "/dashboard";
+
   const handleLogout = async () => {
     await fetch("/api/auth/change-password", { method: "DELETE" });
     window.location.href = "/login";
@@ -59,14 +61,14 @@ export function Sidebar({ user }: SidebarProps) {
   const NavContent = () => (
     <>
       <div className="flex h-16 items-center border-b px-4">
-        <Link href="/dashboard" className="flex items-center min-w-0 py-1">
+        <Link href={homeHref} className="flex items-center min-w-0 py-1">
           <Logo variant="text" size="sm" priority />
         </Link>
       </div>
 
       <nav className="flex-1 space-y-1 p-4">
         {filteredNav.map((item) => {
-          const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
+          const active = isNavActive(pathname, item.href);
           return (
             <Link
               key={item.href}
@@ -74,12 +76,13 @@ export function Sidebar({ user }: SidebarProps) {
               onClick={() => setMobileOpen(false)}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                isActive
+                active
                   ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                item.href === "/attendance" && user.role === ROLES.MANAGER && "text-base py-3"
               )}
             >
-              <item.icon className="h-4 w-4" />
+              <item.icon className={cn("h-4 w-4", item.href === "/attendance" && user.role === ROLES.MANAGER && "h-5 w-5")} />
               {item.label}
             </Link>
           );

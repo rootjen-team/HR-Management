@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/jwt";
-import { canAccessRoute } from "@/lib/permissions";
+import { canAccessRoute, getDefaultRoute } from "@/lib/permissions";
 import type { RoleName } from "@/lib/permissions";
 
 const PUBLIC_PATHS = ["/login", "/api/auth/login"];
@@ -40,6 +40,8 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
+  const role = payload.role as RoleName;
+
   if (payload.mustChangePassword && !pathname.startsWith("/change-password") && !pathname.startsWith("/api/auth/change-password")) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Password change required" }, { status: 403 });
@@ -47,11 +49,15 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/change-password", request.url));
   }
 
-  if (!canAccessRoute(payload.role as RoleName, pathname)) {
+  if (role === "manager" && pathname === "/dashboard") {
+    return NextResponse.redirect(new URL("/attendance", request.url));
+  }
+
+  if (!canAccessRoute(role, pathname)) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    return NextResponse.redirect(new URL(getDefaultRoute(role), request.url));
   }
 
   const response = NextResponse.next();
