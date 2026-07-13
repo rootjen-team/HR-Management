@@ -8,6 +8,10 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "Dine n Me - QR Attendance",
   description: "QR-based attendance management system for Dine n Me",
+  icons: {
+    icon: "/logo-full.png",
+    apple: "/logo-full.png",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

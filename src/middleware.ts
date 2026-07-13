@@ -8,6 +8,10 @@ const PUBLIC_PATHS = ["/login", "/api/auth/login"];
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  if (/\.(png|jpe?g|svg|gif|webp|ico)$/i.test(pathname)) {
+    return NextResponse.next();
+  }
+
   if (
     PUBLIC_PATHS.some((p) => pathname.startsWith(p)) ||
     pathname.startsWith("/_next") ||

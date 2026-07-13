@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/hooks/use-toast";
+import { Logo } from "@/components/brand/logo";
 
 export default function ChangePasswordPage() {
   const router = useRouter();
@@ -50,9 +51,12 @@ export default function ChangePasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-emerald-100 dark:from-gray-900 dark:to-gray-800 p-4">
       <Card className="w-full max-w-md">
-        <CardHeader>
+        <CardHeader className="text-center space-y-4">
+          <div className="mx-auto flex justify-center py-2">
+            <Logo variant="full" size="md" priority />
+          </div>
           <CardTitle>Change Password</CardTitle>
           <CardDescription>You must change your password before continuing.</CardDescription>
         </CardHeader>

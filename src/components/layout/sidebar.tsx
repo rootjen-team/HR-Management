@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { RoleName } from "@/lib/permissions";
 import { canAccessRoute } from "@/lib/permissions";
+import { Logo } from "@/components/brand/logo";
 
 interface SidebarProps {
   user: {
@@ -57,12 +58,9 @@ export function Sidebar({ user }: SidebarProps) {
 
   const NavContent = () => (
     <>
-      <div className="flex h-16 items-center border-b px-6">
-        <Link href="/dashboard" className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-sm">
-            Dn
-          </div>
-          <span className="font-semibold text-lg">Dine n Me</span>
+      <div className="flex h-16 items-center border-b px-4">
+        <Link href="/dashboard" className="flex items-center min-w-0 py-1">
+          <Logo variant="text" size="sm" priority />
         </Link>
       </div>
 
