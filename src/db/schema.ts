@@ -80,10 +80,12 @@ export const staff = mysqlTable(
   {
     id: varchar("id", { length: 36 }).primaryKey(),
     employeeNo: varchar("employee_no", { length: 50 }).notNull().unique(),
+    firstName: varchar("first_name", { length: 100 }).notNull(),
+    lastName: varchar("last_name", { length: 100 }).notNull(),
     fullName: varchar("full_name", { length: 255 }).notNull(),
-    mobile: varchar("mobile", { length: 20 }),
-    nic: varchar("nic", { length: 20 }),
-    gender: mysqlEnum("gender", ["male", "female", "other"]),
+    mobile: varchar("mobile", { length: 20 }).notNull(),
+    nic: varchar("nic", { length: 20 }).notNull(),
+    gender: mysqlEnum("gender", ["male", "female", "other"]).notNull(),
     sectionId: int("section_id").references(() => sections.id),
     designation: varchar("designation", { length: 100 }),
     defaultShiftId: int("default_shift_id").references(() => shifts.id),
@@ -115,6 +117,7 @@ export const attendance = mysqlTable(
       "late",
       "working",
       "checked_out",
+      "leave",
     ])
       .default("absent")
       .notNull(),

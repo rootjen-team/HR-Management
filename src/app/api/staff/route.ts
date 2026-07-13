@@ -6,86 +6,129 @@ import { db } from "@/db";
 import { staff, sections, shifts } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
 import { staffSchema } from "@/lib/validations";
+import { generateEmployeeNo, buildFullName } from "@/lib/employee-no";
+import { formatShiftInterval } from "@/lib/time-utils";
 
 export async function GET(request: NextRequest) {
-  const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  try {
+    const user = await getAuthFromRequest(request);
+    if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const nextNo = searchParams.get("nextEmployeeNo");
+
+    if (nextNo === "true") {
+      const employeeNo = await generateEmployeeNo();
+      return NextResponse.json({ employeeNo });
+    }
+
+    const search = searchParams.get("search") || "";
+    const status = searchParams.get("status");
+    const sectionId = searchParams.get("sectionId");
+
+    const conditions = [];
+    if (search) {
+      conditions.push(
+        or(
+          like(staff.fullName, `%${search}%`),
+          like(staff.firstName, `%${search}%`),
+          like(staff.lastName, `%${search}%`),
+          like(staff.employeeNo, `%${search}%`),
+          like(staff.mobile, `%${search}%`)
+        )
+      );
+    }
+    if (status) conditions.push(eq(staff.status, status as "active" | "inactive"));
+    if (sectionId) conditions.push(eq(staff.sectionId, parseInt(sectionId)));
+
+    const result = await db
+      .select({
+        id: staff.id,
+        employeeNo: staff.employeeNo,
+        firstName: staff.firstName,
+        lastName: staff.lastName,
+        fullName: staff.fullName,
+        mobile: staff.mobile,
+        nic: staff.nic,
+        gender: staff.gender,
+        sectionId: staff.sectionId,
+        sectionName: sections.name,
+        designation: staff.designation,
+        defaultShiftId: staff.defaultShiftId,
+        shiftName: shifts.name,
+        shiftStartTime: shifts.startTime,
+        shiftEndTime: shifts.endTime,
+        status: staff.status,
+        notes: staff.notes,
+        createdAt: staff.createdAt,
+        updatedAt: staff.updatedAt,
+      })
+      .from(staff)
+      .leftJoin(sections, eq(staff.sectionId, sections.id))
+      .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(staff.fullName);
+
+    const mapped = result.map((row) => ({
+      ...row,
+      shiftLabel: row.shiftStartTime && row.shiftEndTime
+        ? formatShiftInterval(row.shiftStartTime, row.shiftEndTime)
+        : row.shiftName,
+    }));
+
+    return NextResponse.json(mapped);
+  } catch (error) {
+    console.error("Staff GET error:", error);
+    return NextResponse.json({ error: "Failed to fetch staff" }, { status: 500 });
   }
-
-  const { searchParams } = new URL(request.url);
-  const search = searchParams.get("search") || "";
-  const status = searchParams.get("status");
-  const sectionId = searchParams.get("sectionId");
-
-  const conditions = [];
-  if (search) {
-    conditions.push(
-      or(
-        like(staff.fullName, `%${search}%`),
-        like(staff.employeeNo, `%${search}%`),
-        like(staff.mobile, `%${search}%`)
-      )
-    );
-  }
-  if (status) conditions.push(eq(staff.status, status as "active" | "inactive"));
-  if (sectionId) conditions.push(eq(staff.sectionId, parseInt(sectionId)));
-
-  const result = await db
-    .select({
-      id: staff.id,
-      employeeNo: staff.employeeNo,
-      fullName: staff.fullName,
-      mobile: staff.mobile,
-      nic: staff.nic,
-      gender: staff.gender,
-      sectionId: staff.sectionId,
-      sectionName: sections.name,
-      designation: staff.designation,
-      defaultShiftId: staff.defaultShiftId,
-      shiftName: shifts.name,
-      status: staff.status,
-      notes: staff.notes,
-      createdAt: staff.createdAt,
-      updatedAt: staff.updatedAt,
-    })
-    .from(staff)
-    .leftJoin(sections, eq(staff.sectionId, sections.id))
-    .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(staff.fullName);
-
-  return NextResponse.json(result);
 }
 
 export async function POST(request: NextRequest) {
-  const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  try {
+    const user = await getAuthFromRequest(request);
+    if (!requireAuth(user) || !requirePermission(user, "staff:crud")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const body = await request.json();
+    const parsed = staffSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Validation failed", details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const staffId = uuidv4();
+    const employeeNo = await generateEmployeeNo();
+    const fullName = buildFullName(parsed.data.firstName, parsed.data.lastName);
+    const qrDataUrl = await QRCode.toDataURL(staffId, { width: 300, margin: 2 });
+
+    await db.insert(staff).values({
+      id: staffId,
+      employeeNo,
+      firstName: parsed.data.firstName,
+      lastName: parsed.data.lastName,
+      fullName,
+      mobile: parsed.data.mobile,
+      nic: parsed.data.nic,
+      gender: parsed.data.gender,
+      sectionId: parsed.data.sectionId || null,
+      designation: parsed.data.designation || null,
+      defaultShiftId: parsed.data.defaultShiftId,
+      status: parsed.data.status,
+      notes: parsed.data.notes || null,
+      qrCode: qrDataUrl,
+    });
+
+    await createAuditLog(user.userId, "create", "staff", staffId, `Created staff: ${fullName}`);
+
+    return NextResponse.json({ id: staffId, employeeNo }, { status: 201 });
+  } catch (error) {
+    console.error("Staff POST error:", error);
+    return NextResponse.json({ error: "Failed to create staff" }, { status: 500 });
   }
-
-  const body = await request.json();
-  const parsed = staffSchema.safeParse(body);
-
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Validation failed", details: parsed.error.flatten() },
-      { status: 400 }
-    );
-  }
-
-  const staffId = uuidv4();
-  const qrDataUrl = await QRCode.toDataURL(staffId, { width: 300, margin: 2 });
-
-  await db.insert(staff).values({
-    id: staffId,
-    ...parsed.data,
-    sectionId: parsed.data.sectionId || null,
-    defaultShiftId: parsed.data.defaultShiftId || null,
-    qrCode: qrDataUrl,
-  });
-
-  await createAuditLog(user.userId, "create", "staff", staffId, `Created staff: ${parsed.data.fullName}`);
-
-  return NextResponse.json({ id: staffId }, { status: 201 });
 }

@@ -20,16 +20,20 @@ export const changePasswordSchema = z.object({
 });
 
 export const staffSchema = z.object({
-  employeeNo: z.string().min(1, "Employee number is required"),
-  fullName: z.string().min(1, "Full name is required"),
-  mobile: z.string().optional(),
-  nic: z.string().optional(),
-  gender: z.enum(["male", "female", "other"]).optional(),
+  firstName: z.string().min(1, "First name is required"),
+  lastName: z.string().min(1, "Last name is required"),
+  mobile: z.string().min(1, "Mobile number is required"),
+  nic: z.string().min(1, "NIC is required"),
+  gender: z.enum(["male", "female", "other"], { required_error: "Gender is required" }),
   sectionId: z.coerce.number().optional().nullable(),
   designation: z.string().optional(),
-  defaultShiftId: z.coerce.number().optional().nullable(),
+  defaultShiftId: z.coerce.number({ required_error: "Shift is required" }),
   status: z.enum(["active", "inactive"]).default("active"),
   notes: z.string().optional(),
+});
+
+export const staffUpdateSchema = staffSchema.extend({
+  employeeNo: z.string().optional(),
 });
 
 export const manualAttendanceSchema = z.object({
@@ -53,11 +57,17 @@ export const createUserSchema = z.object({
 });
 
 export const settingsSchema = z.object({
-  minimum_checkout_gap_hours: z.coerce.number().min(0),
+  minimum_checkout_gap_value: z.coerce.number().min(0),
+  minimum_checkout_gap_unit: z.enum(["minutes", "hours"]),
   company_name: z.string().min(1),
   timezone: z.string().min(1),
   grace_minutes: z.coerce.number().min(0),
   qr_expiry_hours: z.coerce.number().min(0),
+});
+
+export const markLeaveSchema = z.object({
+  attendanceId: z.coerce.number(),
+  reason: z.string().min(1, "Reason is required"),
 });
 
 export const sectionSchema = z.object({

@@ -15,14 +15,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
 interface StaffMember {
   id: string;
   employeeNo: string;
+  firstName?: string;
+  lastName?: string;
   fullName: string;
   mobile?: string;
   sectionName?: string;
   designation?: string;
+  shiftLabel?: string;
   shiftName?: string;
   status: string;
 }
@@ -32,17 +36,32 @@ export default function StaffPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchStaff = async () => {
     setLoading(true);
-    const params = new URLSearchParams();
-    if (search) params.set("search", search);
-    if (statusFilter !== "all") params.set("status", statusFilter);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (search) params.set("search", search);
+      if (statusFilter !== "all") params.set("status", statusFilter);
 
-    const res = await fetch(`/api/staff?${params}`);
-    const data = await res.json();
-    setStaff(data);
-    setLoading(false);
+      const res = await fetch(`/api/staff?${params}`);
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Failed to fetch staff");
+        setStaff([]);
+        return;
+      }
+
+      setStaff(Array.isArray(data) ? data : []);
+    } catch {
+      setError("Failed to fetch staff - please check your connection");
+      setStaff([]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -105,7 +124,14 @@ export default function StaffPage() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <p>Loading...</p>
+            <div className="flex justify-center py-12">
+              <LoadingSpinner useLogo label="Loading staff..." />
+            </div>
+          ) : error ? (
+            <div className="text-center py-8">
+              <p className="text-destructive mb-4">{error}</p>
+              <Button variant="outline" onClick={fetchStaff}>Retry</Button>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -124,10 +150,12 @@ export default function StaffPage() {
                   {staff.map((s) => (
                     <tr key={s.id} className="border-b">
                       <td className="p-2">{s.employeeNo}</td>
-                      <td className="p-2">{s.fullName}</td>
+                      <td className="p-2">
+                        {s.firstName && s.lastName ? `${s.firstName} ${s.lastName}` : s.fullName}
+                      </td>
                       <td className="p-2">{s.sectionName || "-"}</td>
                       <td className="p-2">{s.designation || "-"}</td>
-                      <td className="p-2">{s.shiftName || "-"}</td>
+                      <td className="p-2">{s.shiftLabel || s.shiftName || "-"}</td>
                       <td className="p-2">
                         <Badge variant={s.status === "active" ? "success" : "secondary"}>
                           {s.status}
