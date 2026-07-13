@@ -32,19 +32,19 @@ async function seed() {
   const superAdminRole = allRoles.find((r) => r.name === "super_admin");
 
   if (superAdminRole) {
-    const existing = await db.select().from(users).where(eq(users.email, "superadmin@dinenme.com"));
+    const existing = await db.select().from(users).where(eq(users.email, "hello.rootjen@gmail.com"));
     if (existing.length === 0) {
-      const passwordHash = await bcrypt.hash("SuperAdmin@123", 12);
+      const passwordHash = await bcrypt.hash("RJ@Dine-n-me#3", 12);
       await db.insert(users).values({
         id: uuidv4(),
-        email: "superadmin@dinenme.com",
+        email: "hello.rootjen@gmail.com",
         passwordHash,
         fullName: "Super Admin",
         roleId: superAdminRole.id,
         mustChangePassword: false,
         isActive: true,
       });
-      console.log("Created Super Admin user (superadmin@dinenme.com / SuperAdmin@123)");
+      console.log("Created Super Admin user (hello.rootjen@gmail.com / RJ@Dine-n-me#3)");
     }
   }
 
