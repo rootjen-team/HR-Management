@@ -25,9 +25,7 @@ interface StaffMember {
   fullName: string;
   mobile?: string;
   sectionName?: string;
-  designation?: string;
   shiftLabel?: string;
-  shiftName?: string;
   status: string;
 }
 
@@ -140,7 +138,6 @@ export default function StaffPage() {
                     <th className="text-left p-2">Emp No</th>
                     <th className="text-left p-2">Name</th>
                     <th className="text-left p-2">Section</th>
-                    <th className="text-left p-2">Designation</th>
                     <th className="text-left p-2">Shift</th>
                     <th className="text-left p-2">Status</th>
                     <th className="text-left p-2">Actions</th>
@@ -154,8 +151,7 @@ export default function StaffPage() {
                         {s.firstName && s.lastName ? `${s.firstName} ${s.lastName}` : s.fullName}
                       </td>
                       <td className="p-2">{s.sectionName || "-"}</td>
-                      <td className="p-2">{s.designation || "-"}</td>
-                      <td className="p-2">{s.shiftLabel || s.shiftName || "-"}</td>
+                      <td className="p-2">{s.shiftLabel || "-"}</td>
                       <td className="p-2">
                         <Badge variant={s.status === "active" ? "success" : "secondary"}>
                           {s.status}
@@ -188,7 +184,7 @@ export default function StaffPage() {
                   ))}
                   {staff.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-4 text-center text-muted-foreground">
+                      <td colSpan={6} className="p-4 text-center text-muted-foreground">
                         No staff found
                       </td>
                     </tr>

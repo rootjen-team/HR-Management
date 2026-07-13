@@ -88,6 +88,8 @@ export const staff = mysqlTable(
     gender: mysqlEnum("gender", ["male", "female", "other"]).notNull(),
     sectionId: int("section_id").references(() => sections.id),
     designation: varchar("designation", { length: 100 }),
+    shiftStartTime: time("shift_start_time"),
+    shiftEndTime: time("shift_end_time"),
     defaultShiftId: int("default_shift_id").references(() => shifts.id),
     status: mysqlEnum("status", ["active", "inactive"]).default("active").notNull(),
     qrCode: text("qr_code"),

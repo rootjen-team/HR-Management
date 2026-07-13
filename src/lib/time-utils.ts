@@ -13,6 +13,18 @@ export function formatShiftInterval(startTime: string, endTime: string): string 
   return `${formatTime12h(startTime)} - ${formatTime12h(endTime)}`;
 }
 
+/** Convert HTML time input (HH:mm) to MySQL time (HH:mm:ss) */
+export function normalizeTimeToDb(time: string): string {
+  if (!time) return time;
+  return time.length === 5 ? `${time}:00` : time;
+}
+
+/** Convert MySQL time to HTML time input value (HH:mm) */
+export function normalizeTimeForInput(time: string | null | undefined): string {
+  if (!time) return "";
+  return time.slice(0, 5);
+}
+
 export function parseTimeToMinutes(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + minutes;

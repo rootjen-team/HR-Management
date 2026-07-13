@@ -5,7 +5,7 @@ import { staff, sections, shifts } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
 import { staffSchema } from "@/lib/validations";
 import { buildFullName } from "@/lib/employee-no";
-import { formatShiftInterval } from "@/lib/time-utils";
+import { formatShiftInterval, normalizeTimeToDb } from "@/lib/time-utils";
 
 export async function GET(
   request: NextRequest,
@@ -31,11 +31,12 @@ export async function GET(
         gender: staff.gender,
         sectionId: staff.sectionId,
         sectionName: sections.name,
-        designation: staff.designation,
+        shiftStartTime: staff.shiftStartTime,
+        shiftEndTime: staff.shiftEndTime,
         defaultShiftId: staff.defaultShiftId,
         shiftName: shifts.name,
-        shiftStartTime: shifts.startTime,
-        shiftEndTime: shifts.endTime,
+        legacyShiftStart: shifts.startTime,
+        legacyShiftEnd: shifts.endTime,
         status: staff.status,
         notes: staff.notes,
         qrCode: staff.qrCode,
@@ -53,11 +54,12 @@ export async function GET(
     }
 
     const row = result[0];
+    const start = row.shiftStartTime || row.legacyShiftStart;
+    const end = row.shiftEndTime || row.legacyShiftEnd;
+
     return NextResponse.json({
       ...row,
-      shiftLabel: row.shiftStartTime && row.shiftEndTime
-        ? formatShiftInterval(row.shiftStartTime, row.shiftEndTime)
-        : row.shiftName,
+      shiftLabel: start && end ? formatShiftInterval(start, end) : row.shiftName,
     });
   } catch (error) {
     console.error("Staff GET by id error:", error);
@@ -103,8 +105,8 @@ export async function PUT(
         nic: parsed.data.nic,
         gender: parsed.data.gender,
         sectionId: parsed.data.sectionId || null,
-        designation: parsed.data.designation || null,
-        defaultShiftId: parsed.data.defaultShiftId,
+        shiftStartTime: normalizeTimeToDb(parsed.data.shiftStartTime),
+        shiftEndTime: normalizeTimeToDb(parsed.data.shiftEndTime),
         status: parsed.data.status,
         notes: parsed.data.notes || null,
       })

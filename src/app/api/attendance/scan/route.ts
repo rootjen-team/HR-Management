@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { staff, attendance, attendanceLogs, shifts } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
 import { scanAttendanceSchema } from "@/lib/validations";
-import { getMinimumCheckoutGapMinutes } from "@/lib/settings";
+import { getMinimumCheckoutGapMinutes, getSetting } from "@/lib/settings";
 import { getTodayDate, parseDateString } from "@/lib/utils";
 
 export async function POST(request: NextRequest) {
@@ -33,8 +33,8 @@ export async function POST(request: NextRequest) {
       fullName: staff.fullName,
       employeeNo: staff.employeeNo,
       status: staff.status,
-      defaultShiftId: staff.defaultShiftId,
-      shiftStartTime: shifts.startTime,
+      shiftStartTime: staff.shiftStartTime,
+      legacyShiftStart: shifts.startTime,
       gracePeriodMinutes: shifts.gracePeriodMinutes,
       lateThresholdMinutes: shifts.lateThresholdMinutes,
     })
@@ -66,12 +66,19 @@ export async function POST(request: NextRequest) {
     }
 
     let status: "present" | "late" = "present";
-    if (staffMember[0].shiftStartTime) {
-      const [hours, minutes] = staffMember[0].shiftStartTime.split(":").map(Number);
+    const shiftStartTime = staffMember[0].shiftStartTime || staffMember[0].legacyShiftStart;
+    if (shiftStartTime) {
+      const [hours, minutes] = shiftStartTime.split(":").map(Number);
       const shiftStart = new Date(now);
       shiftStart.setHours(hours, minutes, 0, 0);
-      const graceEnd = new Date(shiftStart.getTime() + (staffMember[0].gracePeriodMinutes || 15) * 60000);
-      const lateEnd = new Date(shiftStart.getTime() + (staffMember[0].lateThresholdMinutes || 30) * 60000);
+      const graceMinutes =
+        staffMember[0].gracePeriodMinutes ||
+        parseInt(await getSetting("grace_minutes", "15"), 10) ||
+        15;
+      const lateThreshold =
+        staffMember[0].lateThresholdMinutes || graceMinutes + 15;
+      const graceEnd = new Date(shiftStart.getTime() + graceMinutes * 60000);
+      const lateEnd = new Date(shiftStart.getTime() + lateThreshold * 60000);
 
       if (now > lateEnd) status = "late";
       else if (now > graceEnd) status = "late";

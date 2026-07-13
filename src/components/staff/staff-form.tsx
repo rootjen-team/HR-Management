@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -19,27 +19,25 @@ import {
 } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { formatShiftInterval } from "@/lib/time-utils";
+import { formatShiftInterval, normalizeTimeForInput } from "@/lib/time-utils";
+import { Clock, User, Briefcase } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface Section {
   id: number;
   name: string;
 }
 
-interface Shift {
-  id: number;
-  name: string;
-  startTime: string;
-  endTime: string;
+interface StaffFormProps {
+  staffId?: string;
 }
 
-export function StaffForm({ staffId }: { staffId?: string }) {
+export function StaffForm({ staffId }: StaffFormProps) {
   const router = useRouter();
   const [sections, setSections] = useState<Section[]>([]);
-  const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(!!staffId);
-  const [employeeNo, setEmployeeNo] = useState("");
+  const [employeeNo, setEmployeeNo] = useState<string | null>(null);
 
   const {
     register,
@@ -49,38 +47,51 @@ export function StaffForm({ staffId }: { staffId?: string }) {
     formState: { errors },
   } = useForm<StaffInput>({
     resolver: zodResolver(staffSchema),
-    defaultValues: { status: "active" },
+    defaultValues: {
+      status: "active",
+      shiftStartTime: "08:30",
+      shiftEndTime: "22:00",
+    },
   });
 
   const gender = watch("gender");
+  const status = watch("status");
+  const shiftStartTime = watch("shiftStartTime");
+  const shiftEndTime = watch("shiftEndTime");
 
   useEffect(() => {
+    if (!staffId) {
+      fetch("/api/sections")
+        .then((r) => r.json())
+        .then((secs) => {
+          if (Array.isArray(secs)) setSections(secs);
+        })
+        .catch(() =>
+          toast({ title: "Error", description: "Failed to load sections", variant: "destructive" })
+        );
+      return;
+    }
+
     setFetching(true);
     Promise.all([
       fetch("/api/sections").then((r) => r.json()),
-      fetch("/api/shifts").then((r) => r.json()),
-      staffId
-        ? fetch(`/api/staff/${staffId}`).then((r) => r.json())
-        : fetch("/api/staff?nextEmployeeNo=true").then((r) => r.json()),
+      fetch(`/api/staff/${staffId}`).then((r) => r.json()),
     ])
-      .then(([secs, shfts, staffData]) => {
+      .then(([secs, staffData]) => {
         if (Array.isArray(secs)) setSections(secs);
-        if (Array.isArray(shfts)) setShifts(shfts);
 
-        if (staffId && staffData?.id) {
+        if (staffData?.id) {
           setEmployeeNo(staffData.employeeNo);
           setValue("firstName", staffData.firstName || staffData.fullName?.split(" ")[0] || "");
           setValue("lastName", staffData.lastName || staffData.fullName?.split(" ").slice(1).join(" ") || "");
           setValue("mobile", staffData.mobile || "");
           setValue("nic", staffData.nic || "");
-          setValue("gender", staffData.gender);
+          setValue("gender", staffData.gender === "female" ? "female" : "male");
           setValue("sectionId", staffData.sectionId);
-          setValue("designation", staffData.designation || "");
-          setValue("defaultShiftId", staffData.defaultShiftId);
+          setValue("shiftStartTime", normalizeTimeForInput(staffData.shiftStartTime) || "08:30");
+          setValue("shiftEndTime", normalizeTimeForInput(staffData.shiftEndTime) || "22:00");
           setValue("status", staffData.status);
           setValue("notes", staffData.notes || "");
-        } else if (staffData?.employeeNo) {
-          setEmployeeNo(staffData.employeeNo);
         }
       })
       .catch(() => toast({ title: "Error", description: "Failed to load form data", variant: "destructive" }))
@@ -106,8 +117,16 @@ export function StaffForm({ staffId }: { staffId?: string }) {
         return;
       }
 
-      toast({ title: "Success", description: staffId ? "Staff updated" : `Staff created (${result.employeeNo})` });
-      router.push(staffId ? `/staff/${staffId}` : "/staff");
+      if (staffId) {
+        toast({ title: "Success", description: "Staff updated successfully" });
+        router.push(`/staff/${staffId}`);
+      } else {
+        toast({
+          title: "Staff Created",
+          description: `Employee No: ${result.employeeNo} has been assigned successfully.`,
+        });
+        router.push("/staff");
+      }
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
     } finally {
@@ -117,8 +136,8 @@ export function StaffForm({ staffId }: { staffId?: string }) {
 
   if (fetching) {
     return (
-      <Card>
-        <CardContent className="py-12 flex justify-center">
+      <Card className="border-dashed">
+        <CardContent className="py-16 flex justify-center">
           <LoadingSpinner size="lg" label="Loading form..." />
         </CardContent>
       </Card>
@@ -126,127 +145,181 @@ export function StaffForm({ staffId }: { staffId?: string }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{staffId ? "Edit Staff" : "New Staff"}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Employee No</Label>
-              <Input value={employeeNo || "Generating..."} readOnly disabled className="bg-muted" />
-              <p className="text-xs text-muted-foreground">Auto-generated (e.g. DNME001)</p>
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+      {staffId && employeeNo && (
+        <div className="rounded-lg border bg-muted/40 px-4 py-3">
+          <p className="text-sm text-muted-foreground">Employee Number</p>
+          <p className="text-lg font-semibold tracking-wide">{employeeNo}</p>
+        </div>
+      )}
+
+      <Card>
+        <CardHeader className="pb-4">
+          <div className="flex items-center gap-2">
+            <User className="h-5 w-5 text-primary" />
+            <div>
+              <CardTitle className="text-lg">Personal Information</CardTitle>
+              <CardDescription>Basic employee details</CardDescription>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="firstName">First Name *</Label>
-              <Input id="firstName" {...register("firstName")} />
-              {errors.firstName && <p className="text-sm text-destructive">{errors.firstName.message}</p>}
+          </div>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="firstName">First Name *</Label>
+            <Input id="firstName" placeholder="John" {...register("firstName")} />
+            {errors.firstName && <p className="text-sm text-destructive">{errors.firstName.message}</p>}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="lastName">Last Name *</Label>
+            <Input id="lastName" placeholder="Doe" {...register("lastName")} />
+            {errors.lastName && <p className="text-sm text-destructive">{errors.lastName.message}</p>}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="mobile">Mobile *</Label>
+            <Input id="mobile" placeholder="07X XXX XXXX" {...register("mobile")} />
+            {errors.mobile && <p className="text-sm text-destructive">{errors.mobile.message}</p>}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="nic">NIC *</Label>
+            <Input id="nic" placeholder="National ID" {...register("nic")} />
+            {errors.nic && <p className="text-sm text-destructive">{errors.nic.message}</p>}
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <Label>Gender *</Label>
+            <div className="flex gap-6">
+              {(["male", "female"] as const).map((value) => (
+                <label key={value} className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="gender"
+                    value={value}
+                    checked={gender === value}
+                    onChange={() => setValue("gender", value, { shouldValidate: true })}
+                    className="h-4 w-4 accent-primary"
+                  />
+                  <span className="text-sm capitalize">{value}</span>
+                </label>
+              ))}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="lastName">Last Name *</Label>
-              <Input id="lastName" {...register("lastName")} />
-              {errors.lastName && <p className="text-sm text-destructive">{errors.lastName.message}</p>}
+            {errors.gender && <p className="text-sm text-destructive">{errors.gender.message}</p>}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <div className="flex items-center gap-2">
+            <Briefcase className="h-5 w-5 text-primary" />
+            <div>
+              <CardTitle className="text-lg">Work Details</CardTitle>
+              <CardDescription>Section and employment status</CardDescription>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="mobile">Mobile *</Label>
-              <Input id="mobile" {...register("mobile")} />
-              {errors.mobile && <p className="text-sm text-destructive">{errors.mobile.message}</p>}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="nic">NIC *</Label>
-              <Input id="nic" {...register("nic")} />
-              {errors.nic && <p className="text-sm text-destructive">{errors.nic.message}</p>}
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label>Gender *</Label>
-              <div className="flex flex-wrap gap-4">
-                {(["male", "female", "other"] as const).map((value) => (
-                  <label key={value} className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="gender"
-                      value={value}
-                      checked={gender === value}
-                      onChange={() => setValue("gender", value, { shouldValidate: true })}
-                      className="h-4 w-4 accent-primary"
-                    />
-                    <span className="text-sm capitalize">{value}</span>
-                  </label>
+          </div>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label>Section</Label>
+            <Select
+              onValueChange={(v) => setValue("sectionId", parseInt(v))}
+              value={watch("sectionId")?.toString() || ""}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select section" />
+              </SelectTrigger>
+              <SelectContent>
+                {sections.map((s) => (
+                  <SelectItem key={s.id} value={s.id.toString()}>
+                    {s.name}
+                  </SelectItem>
                 ))}
-              </div>
-              {errors.gender && <p className="text-sm text-destructive">{errors.gender.message}</p>}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label>Status *</Label>
+            <div className="flex gap-6 pt-2">
+              {(["active", "inactive"] as const).map((value) => (
+                <label key={value} className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="status"
+                    value={value}
+                    checked={status === value}
+                    onChange={() => setValue("status", value, { shouldValidate: true })}
+                    className="h-4 w-4 accent-primary"
+                  />
+                  <span className={cn("text-sm capitalize", value === "active" ? "text-green-700" : "text-muted-foreground")}>
+                    {value}
+                  </span>
+                </label>
+              ))}
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <div className="flex items-center gap-2">
+            <Clock className="h-5 w-5 text-primary" />
+            <div>
+              <CardTitle className="text-lg">Default Shift Time</CardTitle>
+              <CardDescription>Set the usual working hours for this staff member</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Section</Label>
-              <Select onValueChange={(v) => setValue("sectionId", parseInt(v))} value={watch("sectionId")?.toString() || ""}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select section" />
-                </SelectTrigger>
-                <SelectContent>
-                  {sections.map((s) => (
-                    <SelectItem key={s.id} value={s.id.toString()}>{s.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="designation">Designation</Label>
-              <Input id="designation" {...register("designation")} />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label>Default Shift (Time Interval) *</Label>
-              <Select
-                onValueChange={(v) => setValue("defaultShiftId", parseInt(v), { shouldValidate: true })}
-                value={watch("defaultShiftId")?.toString() || ""}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select shift time interval" />
-                </SelectTrigger>
-                <SelectContent>
-                  {shifts.map((s) => (
-                    <SelectItem key={s.id} value={s.id.toString()}>
-                      {formatShiftInterval(s.startTime, s.endTime)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.defaultShiftId && (
-                <p className="text-sm text-destructive">{errors.defaultShiftId.message}</p>
+              <Label htmlFor="shiftStartTime">Start Time *</Label>
+              <Input id="shiftStartTime" type="time" {...register("shiftStartTime")} />
+              {errors.shiftStartTime && (
+                <p className="text-sm text-destructive">{errors.shiftStartTime.message}</p>
               )}
             </div>
             <div className="space-y-2">
-              <Label>Status</Label>
-              <Select onValueChange={(v) => setValue("status", v as "active" | "inactive")} value={watch("status")}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label htmlFor="shiftEndTime">End Time *</Label>
+              <Input id="shiftEndTime" type="time" {...register("shiftEndTime")} />
+              {errors.shiftEndTime && (
+                <p className="text-sm text-destructive">{errors.shiftEndTime.message}</p>
+              )}
             </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="notes">Notes</Label>
-            <Textarea id="notes" {...register("notes")} />
-          </div>
-          <div className="flex gap-4">
-            <Button type="submit" disabled={loading}>
-              {loading ? (
-                <span className="flex items-center gap-2">
-                  <LoadingSpinner size="sm" />
-                  Saving...
-                </span>
-              ) : staffId ? "Update Staff" : "Create Staff"}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => router.back()}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+          {shiftStartTime && shiftEndTime && (
+            <p className="text-sm text-muted-foreground rounded-md bg-muted/50 px-3 py-2">
+              Shift interval: {formatShiftInterval(shiftStartTime, shiftEndTime)}
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle className="text-lg">Additional Notes</CardTitle>
+          <CardDescription>Optional remarks about this employee</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Textarea id="notes" {...register("notes")} placeholder="Any additional notes..." rows={3} />
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-col-reverse sm:flex-row gap-3 sm:justify-end">
+        <Button type="button" variant="outline" onClick={() => router.back()} className="sm:w-auto w-full">
+          Cancel
+        </Button>
+        <Button type="submit" disabled={loading} className="sm:w-auto w-full">
+          {loading ? (
+            <span className="flex items-center gap-2">
+              <LoadingSpinner size="sm" />
+              Saving...
+            </span>
+          ) : staffId ? (
+            "Update Staff"
+          ) : (
+            "Create Staff"
+          )}
+        </Button>
+      </div>
+    </form>
   );
 }

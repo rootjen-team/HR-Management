@@ -24,10 +24,10 @@ export const staffSchema = z.object({
   lastName: z.string().min(1, "Last name is required"),
   mobile: z.string().min(1, "Mobile number is required"),
   nic: z.string().min(1, "NIC is required"),
-  gender: z.enum(["male", "female", "other"], { required_error: "Gender is required" }),
+  gender: z.enum(["male", "female"], { required_error: "Gender is required" }),
   sectionId: z.coerce.number().optional().nullable(),
-  designation: z.string().optional(),
-  defaultShiftId: z.coerce.number({ required_error: "Shift is required" }),
+  shiftStartTime: z.string().min(1, "Start time is required"),
+  shiftEndTime: z.string().min(1, "End time is required"),
   status: z.enum(["active", "inactive"]).default("active"),
   notes: z.string().optional(),
 });

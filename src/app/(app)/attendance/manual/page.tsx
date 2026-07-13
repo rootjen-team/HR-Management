@@ -18,16 +18,21 @@ import {
 } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { getTodayDate } from "@/lib/utils";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
 interface StaffOption {
   id: string;
   employeeNo: string;
   fullName: string;
+  firstName?: string;
+  lastName?: string;
 }
 
 export default function ManualAttendancePage() {
   const [staffList, setStaffList] = useState<StaffOption[]>([]);
   const [loading, setLoading] = useState(false);
+  const [fetchingStaff, setFetchingStaff] = useState(true);
+  const [staffError, setStaffError] = useState<string | null>(null);
 
   const {
     register,
@@ -45,9 +50,23 @@ export default function ManualAttendancePage() {
   });
 
   useEffect(() => {
+    setFetchingStaff(true);
     fetch("/api/staff?status=active")
       .then((res) => res.json())
-      .then(setStaffList);
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setStaffList(data);
+          setStaffError(null);
+        } else {
+          setStaffList([]);
+          setStaffError(data.error || "Failed to load staff list");
+        }
+      })
+      .catch(() => {
+        setStaffList([]);
+        setStaffError("Failed to load staff list");
+      })
+      .finally(() => setFetchingStaff(false));
   }, []);
 
   const onSubmit = async (data: ManualAttendanceInput) => {
@@ -90,18 +109,28 @@ export default function ManualAttendancePage() {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-2">
               <Label>Staff Member</Label>
-              <Select onValueChange={(v) => setValue("staffId", v)} value={watch("staffId")}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select staff" />
-                </SelectTrigger>
-                <SelectContent>
-                  {staffList.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.employeeNo} - {s.fullName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {fetchingStaff ? (
+                <div className="flex items-center gap-2 py-2">
+                  <LoadingSpinner size="sm" />
+                  <span className="text-sm text-muted-foreground">Loading staff...</span>
+                </div>
+              ) : staffError ? (
+                <p className="text-sm text-destructive">{staffError}</p>
+              ) : (
+                <Select onValueChange={(v) => setValue("staffId", v)} value={watch("staffId")}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select staff" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {staffList.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.employeeNo} -{" "}
+                        {s.firstName && s.lastName ? `${s.firstName} ${s.lastName}` : s.fullName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
               {errors.staffId && <p className="text-sm text-destructive">{errors.staffId.message}</p>}
             </div>
 

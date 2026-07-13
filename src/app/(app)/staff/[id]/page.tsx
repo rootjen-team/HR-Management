@@ -116,12 +116,8 @@ export default function StaffDetailPage() {
               <span>{staff.sectionName || "-"}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Designation</span>
-              <span>{staff.designation || "-"}</span>
-            </div>
-            <div className="flex justify-between">
               <span className="text-muted-foreground">Shift</span>
-              <span>{staff.shiftLabel || staff.shiftName || "-"}</span>
+              <span>{staff.shiftLabel || "-"}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Created</span>

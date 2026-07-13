@@ -7,7 +7,19 @@ import { staff, sections, shifts } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
 import { staffSchema } from "@/lib/validations";
 import { generateEmployeeNo, buildFullName } from "@/lib/employee-no";
-import { formatShiftInterval } from "@/lib/time-utils";
+import { formatShiftInterval, normalizeTimeToDb } from "@/lib/time-utils";
+
+function resolveShiftLabel(
+  staffStart?: string | null,
+  staffEnd?: string | null,
+  shiftStart?: string | null,
+  shiftEnd?: string | null,
+  shiftName?: string | null
+) {
+  if (staffStart && staffEnd) return formatShiftInterval(staffStart, staffEnd);
+  if (shiftStart && shiftEnd) return formatShiftInterval(shiftStart, shiftEnd);
+  return shiftName || null;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -17,13 +29,6 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const nextNo = searchParams.get("nextEmployeeNo");
-
-    if (nextNo === "true") {
-      const employeeNo = await generateEmployeeNo();
-      return NextResponse.json({ employeeNo });
-    }
-
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status");
     const sectionId = searchParams.get("sectionId");
@@ -55,11 +60,12 @@ export async function GET(request: NextRequest) {
         gender: staff.gender,
         sectionId: staff.sectionId,
         sectionName: sections.name,
-        designation: staff.designation,
+        shiftStartTime: staff.shiftStartTime,
+        shiftEndTime: staff.shiftEndTime,
         defaultShiftId: staff.defaultShiftId,
         shiftName: shifts.name,
-        shiftStartTime: shifts.startTime,
-        shiftEndTime: shifts.endTime,
+        legacyShiftStart: shifts.startTime,
+        legacyShiftEnd: shifts.endTime,
         status: staff.status,
         notes: staff.notes,
         createdAt: staff.createdAt,
@@ -72,10 +78,29 @@ export async function GET(request: NextRequest) {
       .orderBy(staff.fullName);
 
     const mapped = result.map((row) => ({
-      ...row,
-      shiftLabel: row.shiftStartTime && row.shiftEndTime
-        ? formatShiftInterval(row.shiftStartTime, row.shiftEndTime)
-        : row.shiftName,
+      id: row.id,
+      employeeNo: row.employeeNo,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      fullName: row.fullName,
+      mobile: row.mobile,
+      nic: row.nic,
+      gender: row.gender,
+      sectionId: row.sectionId,
+      sectionName: row.sectionName,
+      shiftStartTime: row.shiftStartTime,
+      shiftEndTime: row.shiftEndTime,
+      status: row.status,
+      notes: row.notes,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      shiftLabel: resolveShiftLabel(
+        row.shiftStartTime,
+        row.shiftEndTime,
+        row.legacyShiftStart,
+        row.legacyShiftEnd,
+        row.shiftName
+      ),
     }));
 
     return NextResponse.json(mapped);
@@ -117,14 +142,15 @@ export async function POST(request: NextRequest) {
       nic: parsed.data.nic,
       gender: parsed.data.gender,
       sectionId: parsed.data.sectionId || null,
-      designation: parsed.data.designation || null,
-      defaultShiftId: parsed.data.defaultShiftId,
+      shiftStartTime: normalizeTimeToDb(parsed.data.shiftStartTime),
+      shiftEndTime: normalizeTimeToDb(parsed.data.shiftEndTime),
+      defaultShiftId: null,
       status: parsed.data.status,
       notes: parsed.data.notes || null,
       qrCode: qrDataUrl,
     });
 
-    await createAuditLog(user.userId, "create", "staff", staffId, `Created staff: ${fullName}`);
+    await createAuditLog(user.userId, "create", "staff", staffId, `Created staff: ${fullName} (${employeeNo})`);
 
     return NextResponse.json({ id: staffId, employeeNo }, { status: 201 });
   } catch (error) {

@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { RoleName } from "@/lib/permissions";
@@ -33,15 +33,30 @@ interface SidebarProps {
   };
 }
 
-const navItems = [
-  { href: "/attendance", label: "QR Scan", icon: QrCode },
+type NavItem = { href: string; label: string; icon: typeof QrCode };
+
+const allNavItems: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/users", label: "Users", icon: UserCog },
   { href: "/staff", label: "Staff", icon: Users },
+  { href: "/attendance", label: "QR Scan", icon: QrCode },
   { href: "/attendance/manual", label: "Manual Entry", icon: ClipboardList },
   { href: "/attendance/reports", label: "Reports", icon: FileBarChart },
   { href: "/settings", label: "Settings", icon: Settings },
   { href: "/audit", label: "Audit Logs", icon: Shield },
+];
+
+const managerNavOrder = ["/attendance", "/profile"];
+const adminNavOrder = [
+  "/dashboard",
+  "/users",
+  "/staff",
+  "/attendance",
+  "/attendance/manual",
+  "/attendance/reports",
+  "/settings",
+  "/audit",
+  "/profile",
 ];
 
 export function Sidebar({ user }: SidebarProps) {
@@ -49,9 +64,19 @@ export function Sidebar({ user }: SidebarProps) {
   const { theme, setTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const filteredNav = navItems.filter((item) => canAccessRoute(user.role, item.href));
+  const filteredNav = useMemo(() => {
+    const allowed = allNavItems.filter((item) => canAccessRoute(user.role, item.href));
+    const order = user.role === ROLES.MANAGER ? managerNavOrder : adminNavOrder;
+
+    return [...allowed].sort((a, b) => {
+      const ai = order.indexOf(a.href);
+      const bi = order.indexOf(b.href);
+      return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+    });
+  }, [user.role]);
 
   const homeHref = user.role === ROLES.MANAGER ? "/attendance" : "/dashboard";
+  const isManager = user.role === ROLES.MANAGER;
 
   const handleLogout = async () => {
     await fetch("/api/auth/change-password", { method: "DELETE" });
@@ -69,6 +94,8 @@ export function Sidebar({ user }: SidebarProps) {
       <nav className="flex-1 space-y-1 p-4">
         {filteredNav.map((item) => {
           const active = isNavActive(pathname, item.href);
+          const emphasizeScan = isManager && item.href === "/attendance";
+
           return (
             <Link
               key={item.href}
@@ -79,10 +106,10 @@ export function Sidebar({ user }: SidebarProps) {
                 active
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                item.href === "/attendance" && user.role === ROLES.MANAGER && "text-base py-3"
+                emphasizeScan && "text-base py-3"
               )}
             >
-              <item.icon className={cn("h-4 w-4", item.href === "/attendance" && user.role === ROLES.MANAGER && "h-5 w-5")} />
+              <item.icon className={cn("h-4 w-4", emphasizeScan && "h-5 w-5")} />
               {item.label}
             </Link>
           );
