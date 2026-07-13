@@ -99,7 +99,7 @@ async function seed() {
   for (const setting of settingsData) {
     const existing = await db.select().from(systemSettings).where(eq(systemSettings.key, setting.key));
     if (existing.length === 0) {
-      await db.insert(systemSettings).values(setting);
+      await db.insert(systemSettings).values({ ...setting, updatedAt: new Date() });
       console.log(`Created setting: ${setting.key}`);
     }
   }

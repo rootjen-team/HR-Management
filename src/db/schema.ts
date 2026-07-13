@@ -3,6 +3,7 @@ import {
   varchar,
   text,
   timestamp,
+  datetime,
   boolean,
   int,
   date,
@@ -10,13 +11,24 @@ import {
   mysqlEnum,
   index,
 } from "drizzle-orm/mysql-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
+
+// Old MySQL/MariaDB (shared hosting): only ONE `timestamp` column per table
+// may use CURRENT_TIMESTAMP. The first timestamp also gets implicit auto defaults.
+// Use timestamp ONLY for created_at; use datetime for everything else.
+const createdAt = () =>
+  timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull();
+
+const updatedAt = () =>
+  datetime("updated_at", { mode: "date" }).$onUpdateFn(() => new Date());
+
+const dateTime = (name: string) => datetime(name, { mode: "date" });
 
 export const roles = mysqlTable("roles", {
   id: int("id").primaryKey().autoincrement(),
   name: varchar("name", { length: 50 }).notNull().unique(),
   description: text("description"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: createdAt(),
 });
 
 export const users = mysqlTable("users", {
@@ -29,8 +41,8 @@ export const users = mysqlTable("users", {
     .references(() => roles.id),
   mustChangePassword: boolean("must_change_password").default(false).notNull(),
   isActive: boolean("is_active").default(true).notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 export const passwordHistory = mysqlTable("password_history", {
@@ -39,7 +51,7 @@ export const passwordHistory = mysqlTable("password_history", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   passwordHash: varchar("password_hash", { length: 255 }).notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: createdAt(),
 });
 
 export const sections = mysqlTable("sections", {
@@ -47,8 +59,8 @@ export const sections = mysqlTable("sections", {
   name: varchar("name", { length: 100 }).notNull().unique(),
   description: text("description"),
   isActive: boolean("is_active").default(true).notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 export const shifts = mysqlTable("shifts", {
@@ -59,8 +71,8 @@ export const shifts = mysqlTable("shifts", {
   gracePeriodMinutes: int("grace_period_minutes").default(15).notNull(),
   lateThresholdMinutes: int("late_threshold_minutes").default(30).notNull(),
   isActive: boolean("is_active").default(true).notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 export const staff = mysqlTable(
@@ -78,8 +90,8 @@ export const staff = mysqlTable(
     status: mysqlEnum("status", ["active", "inactive"]).default("active").notNull(),
     qrCode: text("qr_code"),
     notes: text("notes"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (table) => ({
     employeeNoIdx: index("employee_no_idx").on(table.employeeNo),
@@ -95,8 +107,8 @@ export const attendance = mysqlTable(
       .notNull()
       .references(() => staff.id),
     date: date("date").notNull(),
-    checkIn: timestamp("check_in"),
-    checkOut: timestamp("check_out"),
+    checkIn: dateTime("check_in"),
+    checkOut: dateTime("check_out"),
     status: mysqlEnum("status", [
       "present",
       "absent",
@@ -108,8 +120,8 @@ export const attendance = mysqlTable(
       .notNull(),
     manual: boolean("manual").default(false).notNull(),
     createdBy: varchar("created_by", { length: 36 }).references(() => users.id),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (table) => ({
     staffDateIdx: index("staff_date_idx").on(table.staffId, table.date),
@@ -128,14 +140,16 @@ export const attendanceLogs = mysqlTable("attendance_logs", {
   performedBy: varchar("performed_by", { length: 36 }).references(() => users.id),
   reason: text("reason"),
   metadata: text("metadata"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: createdAt(),
 });
 
 export const systemSettings = mysqlTable("system_settings", {
   id: int("id").primaryKey().autoincrement(),
   key: varchar("key", { length: 100 }).notNull().unique(),
   value: text("value").notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  updatedAt: datetime("updated_at", { mode: "date" })
+    .notNull()
+    .$onUpdateFn(() => new Date()),
 });
 
 export const auditLogs = mysqlTable("audit_logs", {
@@ -146,7 +160,7 @@ export const auditLogs = mysqlTable("audit_logs", {
   entityId: varchar("entity_id", { length: 100 }),
   details: text("details"),
   ipAddress: varchar("ip_address", { length: 45 }),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: createdAt(),
 });
 
 export const holidays = mysqlTable("holidays", {
@@ -154,7 +168,7 @@ export const holidays = mysqlTable("holidays", {
   name: varchar("name", { length: 255 }).notNull(),
   date: date("date").notNull(),
   description: text("description"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: createdAt(),
 });
 
 export const usersRelations = relations(users, ({ one, many }) => ({

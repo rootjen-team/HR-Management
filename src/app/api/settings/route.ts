@@ -44,7 +44,7 @@ export async function PUT(request: NextRequest) {
         .set({ value: String(value) })
         .where(eq(systemSettings.key, key));
     } else {
-      await db.insert(systemSettings).values({ key, value: String(value) });
+      await db.insert(systemSettings).values({ key, value: String(value), updatedAt: new Date() });
     }
   }
 

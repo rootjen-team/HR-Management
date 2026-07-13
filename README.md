@@ -56,10 +56,27 @@ DB_PASSWORD=your_password
 DB_NAME=dine_n_me
 ```
 
-### 3. Push database schema
+### 3. Create database tables
+
+Use **one** of these (not both):
 
 ```bash
+# Option A: apply migration SQL files (recommended for production)
+npm run db:migrate
+
+# Option B: push schema directly (good for local dev)
 npm run db:push
+```
+
+**Note:** Shared/hosted MySQL (e.g. `sql12832903`) often uses older MySQL/MariaDB with strict timestamp limits. This schema uses only one auto-timestamp column per table for compatibility.
+
+If `db:migrate` failed before, drop any partial tables in phpMyAdmin and delete the `__drizzle_migrations` table if it exists, then:
+
+```bash
+rm -rf drizzle
+npm run db:generate
+npm run db:migrate
+npm run db:seed
 ```
 
 ### 4. Seed initial data
@@ -139,6 +156,8 @@ Open [http://localhost:3000](http://localhost:3000)
 | `npm run build` | Production build |
 | `npm run db:push` | Push schema to database |
 | `npm run db:seed` | Seed initial data |
+| `npm run db:clear` | Delete all data (keeps tables) |
+| `npm run db:reset` | Drop all tables and schema |
 | `npm run db:studio` | Open Drizzle Studio |
 
 ## License
