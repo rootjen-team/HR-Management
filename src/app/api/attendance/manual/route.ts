@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
 
   const { staffId, date, time, type, reason } = parsed.data;
 
-  const performedBy = await resolveUserIdForDb(user.userId);
+  const performedBy = await resolveUserIdForDb(user.userId, user.email);
   const createdBy = performedBy;
 
   const staffMember = await db.select().from(staff).where(eq(staff.id, staffId)).limit(1);

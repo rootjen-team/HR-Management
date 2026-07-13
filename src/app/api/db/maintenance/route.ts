@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthFromRequest, requireAuth, createAuditLog } from "@/lib/api-utils";
+import { resolveDbUser } from "@/lib/auth";
 import { verifyPassword } from "@/lib/jwt";
-import { db } from "@/db";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
 import { clearAllData, resetDatabase } from "@/db/maintenance";
 import { ROLES } from "@/lib/permissions";
 
@@ -37,12 +35,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Confirmation text does not match" }, { status: 400 });
   }
 
-  const dbUser = await db.select().from(users).where(eq(users.id, user.userId)).limit(1);
-  if (dbUser.length === 0) {
+  const dbUser = await resolveDbUser(user.userId, user.email);
+  if (!dbUser) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  const valid = await verifyPassword(password, dbUser[0].passwordHash);
+  const valid = await verifyPassword(password, dbUser.passwordHash);
   if (!valid) {
     return NextResponse.json({ error: "Incorrect password" }, { status: 401 });
   }

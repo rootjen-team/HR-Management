@@ -90,18 +90,36 @@ export async function authenticateUser(email: string, password: string) {
   };
 }
 
+/** Resolve a DB user by JWT id, falling back to email after DB reset/reseed. */
+export async function resolveDbUser(userId: string | undefined, email?: string) {
+  if (userId) {
+    const byId = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (byId.length > 0) return byId[0];
+  }
+
+  if (email) {
+    const byEmail = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    if (byEmail.length > 0) return byEmail[0];
+  }
+
+  return null;
+}
+
 export async function changePassword(
   userId: string,
   currentPassword: string,
-  newPassword: string
-): Promise<{ success: boolean; error?: string }> {
-  const user = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  if (user.length === 0) return { success: false, error: "User not found" };
+  newPassword: string,
+  email?: string
+): Promise<{ success: boolean; error?: string; resolvedUserId?: string }> {
+  const dbUser = await resolveDbUser(userId, email);
+  if (!dbUser) return { success: false, error: "User not found" };
 
-  const valid = await verifyPassword(currentPassword, user[0].passwordHash);
+  const resolvedUserId = dbUser.id;
+
+  const valid = await verifyPassword(currentPassword, dbUser.passwordHash);
   if (!valid) return { success: false, error: "Current password is incorrect" };
 
-  if (await verifyPassword(newPassword, user[0].passwordHash)) {
+  if (await verifyPassword(newPassword, dbUser.passwordHash)) {
     return {
       success: false,
       error: "Cannot reuse your default or current password. Please choose a new password.",
@@ -111,7 +129,7 @@ export async function changePassword(
   const history = await db
     .select()
     .from(passwordHistory)
-    .where(eq(passwordHistory.userId, userId))
+    .where(eq(passwordHistory.userId, resolvedUserId))
     .orderBy(desc(passwordHistory.createdAt))
     .limit(5);
 
@@ -124,14 +142,14 @@ export async function changePassword(
   const newHash = await hashPassword(newPassword);
 
   await db.insert(passwordHistory).values({
-    userId,
-    passwordHash: user[0].passwordHash,
+    userId: resolvedUserId,
+    passwordHash: dbUser.passwordHash,
   });
 
   await db
     .update(users)
     .set({ passwordHash: newHash, mustChangePassword: false })
-    .where(eq(users.id, userId));
+    .where(eq(users.id, resolvedUserId));
 
-  return { success: true };
+  return { success: true, resolvedUserId };
 }

@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
       .set({ status: "leave" })
       .where(eq(attendance.id, attendanceId));
 
-    const performedBy = await resolveUserIdForDb(user.userId);
+    const performedBy = await resolveUserIdForDb(user.userId, user.email);
 
     await db.insert(attendanceLogs).values({
       attendanceId,

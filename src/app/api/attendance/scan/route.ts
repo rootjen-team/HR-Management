@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const performedBy = await resolveUserIdForDb(user.userId);
+    const performedBy = await resolveUserIdForDb(user.userId, user.email);
 
     const body = await request.json();
   const parsed = scanAttendanceSchema.safeParse(body);

@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { changePassword, clearAuthCookie, getSession } from "@/lib/auth";
+import {
+  changePassword,
+  clearAuthCookie,
+  createSessionToken,
+  getSession,
+  setAuthCookie,
+} from "@/lib/auth";
 import { changePasswordSchema } from "@/lib/validations";
 import { createAuditLog } from "@/lib/api-utils";
 
@@ -23,18 +29,32 @@ export async function POST(request: NextRequest) {
     const result = await changePassword(
       session.userId,
       parsed.data.currentPassword,
-      parsed.data.newPassword
+      parsed.data.newPassword,
+      session.email
     );
 
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
 
+    const userId = result.resolvedUserId ?? session.userId;
+
+    if (userId !== session.userId) {
+      const token = await createSessionToken({
+        id: userId,
+        email: session.email,
+        fullName: session.fullName || session.email,
+        role: session.role,
+        mustChangePassword: false,
+      });
+      await setAuthCookie(token);
+    }
+
     await createAuditLog(
-      session.userId,
+      userId,
       "password_change",
       "user",
-      session.userId,
+      userId,
       "Password changed successfully"
     );
 

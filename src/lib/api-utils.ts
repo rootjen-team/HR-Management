@@ -39,22 +39,15 @@ export function requireAnyPermission(
 }
 
 export async function resolveUserIdForDb(
-  userId: string | null | undefined
+  userId: string | null | undefined,
+  email?: string | null
 ): Promise<string | undefined> {
-  if (!userId) return undefined;
+  if (!userId && !email) return undefined;
 
   try {
-    const { db } = await import("@/db");
-    const { users } = await import("@/db/schema");
-    const { eq } = await import("drizzle-orm");
-
-    const result = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
-
-    return result[0]?.id;
+    const { resolveDbUser } = await import("@/lib/auth");
+    const user = await resolveDbUser(userId ?? undefined, email ?? undefined);
+    return user?.id;
   } catch {
     return undefined;
   }
