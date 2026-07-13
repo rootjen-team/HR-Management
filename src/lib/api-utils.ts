@@ -35,12 +35,26 @@ export async function createAuditLog(
   const { db } = await import("@/db");
   const { auditLogs } = await import("@/db/schema");
 
-  await db.insert(auditLogs).values({
-    userId: userId ?? undefined,
-    action,
-    entity,
-    entityId,
-    details,
-    ipAddress,
-  });
+  const entry = { action, entity, entityId, details, ipAddress };
+
+  try {
+    await db.insert(auditLogs).values({
+      ...entry,
+      userId: userId ?? undefined,
+    });
+  } catch (error) {
+    const err = error as { code?: string };
+    // Stale auth cookie after DB reset/reseed — don't fail the main request.
+    if (err.code === "ER_NO_REFERENCED_ROW_2" && userId) {
+      try {
+        await db.insert(auditLogs).values(entry);
+        console.warn("Audit log stored without user_id (stale session):", userId);
+        return;
+      } catch (retryError) {
+        console.error("Audit log retry failed:", retryError);
+        return;
+      }
+    }
+    console.error("Audit log failed:", error);
+  }
 }

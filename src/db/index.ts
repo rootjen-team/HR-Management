@@ -21,7 +21,9 @@ function createPool(): mysql.Pool {
     maxIdle: 0,
     idleTimeout: 5_000,
     queueLimit: 50,
-    enableKeepAlive: false,
+    connectTimeout: 20_000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 0,
   });
 }
 
