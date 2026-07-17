@@ -11,6 +11,7 @@ import {
   verifyPassword,
   type JWTPayload,
 } from "./jwt";
+import { getJwtExpiryDays } from "./settings";
 
 export type { JWTPayload } from "./jwt";
 export { createToken, verifyToken, hashPassword, verifyPassword };
@@ -23,12 +24,13 @@ export async function getSession(): Promise<JWTPayload | null> {
 }
 
 export async function setAuthCookie(token: string) {
+  const expiryDays = await getJwtExpiryDays();
   const cookieStore = await cookies();
   cookieStore.set("auth_token", token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    maxAge: 60 * 60 * 8,
+    maxAge: 60 * 60 * 24 * expiryDays,
     path: "/",
   });
 }
@@ -41,14 +43,18 @@ export async function createSessionToken(user: {
   mustChangePassword: boolean;
 }): Promise<string> {
   const permissions = await getRolePermissions(user.role);
-  return createToken({
-    userId: user.id,
-    email: user.email,
-    fullName: user.fullName,
-    role: user.role,
-    mustChangePassword: user.mustChangePassword,
-    permissions,
-  });
+  const expiryDays = await getJwtExpiryDays();
+  return createToken(
+    {
+      userId: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      mustChangePassword: user.mustChangePassword,
+      permissions,
+    },
+    expiryDays
+  );
 }
 
 export async function clearAuthCookie() {

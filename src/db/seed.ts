@@ -105,6 +105,7 @@ async function seed() {
     { key: "timezone", value: "Asia/Colombo" },
     { key: "grace_minutes", value: "15" },
     { key: "qr_expiry_hours", value: "0" },
+    { key: "jwt_expiry_days", value: "30" },
   ];
 
   for (const setting of settingsData) {

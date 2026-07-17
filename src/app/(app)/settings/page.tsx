@@ -67,6 +67,7 @@ export default function SettingsPage() {
           timezone: data.timezone || "Asia/Colombo",
           grace_minutes: parseInt(data.grace_minutes || "15"),
           qr_expiry_hours: parseInt(data.qr_expiry_hours || "0"),
+          jwt_expiry_days: parseInt(data.jwt_expiry_days || "30"),
         });
       })
       .finally(() => setFetching(false));
@@ -206,6 +207,16 @@ export default function SettingsPage() {
                 <div className="space-y-2">
                   <Label htmlFor="qr_expiry_hours">QR Expiry (hours, 0 = no expiry)</Label>
                   <Input id="qr_expiry_hours" type="number" {...register("qr_expiry_hours")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="jwt_expiry_days">Session Token Validity (days)</Label>
+                  <Input id="jwt_expiry_days" type="number" min={1} max={365} {...register("jwt_expiry_days")} />
+                  <p className="text-xs text-muted-foreground">
+                    How long users stay signed in before re-authenticating (default: 30 days)
+                  </p>
+                  {errors.jwt_expiry_days && (
+                    <p className="text-sm text-destructive">{errors.jwt_expiry_days.message}</p>
+                  )}
                 </div>
                 <Button type="submit" disabled={loading || !can("settings:edit")}>
                   {loading ? (

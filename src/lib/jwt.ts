@@ -26,11 +26,14 @@ export async function verifyPassword(
   return bcrypt.compare(password, hash);
 }
 
-export async function createToken(payload: JWTPayload): Promise<string> {
+export async function createToken(
+  payload: JWTPayload,
+  expiryDays: number = 30
+): Promise<string> {
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("8h")
+    .setExpirationTime(`${expiryDays}d`)
     .sign(JWT_SECRET);
 }
 

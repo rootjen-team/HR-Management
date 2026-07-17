@@ -67,6 +67,7 @@ export const settingsSchema = z.object({
   timezone: z.string().min(1),
   grace_minutes: z.coerce.number().min(0),
   qr_expiry_hours: z.coerce.number().min(0),
+  jwt_expiry_days: z.coerce.number().min(1).max(365),
 });
 
 export const markLeaveSchema = z

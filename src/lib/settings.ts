@@ -40,6 +40,11 @@ export async function getCompanyName(): Promise<string> {
   return getSetting("company_name", "Dine n Me");
 }
 
+export async function getJwtExpiryDays(): Promise<number> {
+  const value = await getSetting("jwt_expiry_days", "30");
+  return parseInt(value, 10) || 30;
+}
+
 export function clearSettingsCache() {
   cache.clear();
 }
