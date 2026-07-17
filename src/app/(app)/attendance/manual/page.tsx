@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { manualAttendanceSchema, type ManualAttendanceInput } from "@/lib/validations";
@@ -21,23 +21,15 @@ import { getTodayDate } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { PageHeader } from "@/components/layout/page-header";
 import { usePermissions } from "@/hooks/use-permissions";
-
-interface StaffOption {
-  id: string;
-  employeeNo: string;
-  fullName: string;
-  firstName?: string;
-  lastName?: string;
-}
+import { useActiveStaff, useInvalidateCache } from "@/hooks/use-data";
 
 export default function ManualAttendancePage() {
   const { can, loading: permLoading } = usePermissions();
   const canCreate = can("attendance_manual:create");
   const canView = can("attendance_manual:view");
-  const [staffList, setStaffList] = useState<StaffOption[]>([]);
+  const { staff: staffList, loading: fetchingStaff, error: staffError } = useActiveStaff(canView);
+  const { invalidateDailyReports } = useInvalidateCache();
   const [loading, setLoading] = useState(false);
-  const [fetchingStaff, setFetchingStaff] = useState(true);
-  const [staffError, setStaffError] = useState<string | null>(null);
 
   const {
     register,
@@ -53,27 +45,6 @@ export default function ManualAttendancePage() {
       type: "check_in",
     },
   });
-
-  useEffect(() => {
-    if (!canView) return;
-    setFetchingStaff(true);
-    fetch("/api/staff?status=active")
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setStaffList(data);
-          setStaffError(null);
-        } else {
-          setStaffList([]);
-          setStaffError(data.error || "Failed to load staff list");
-        }
-      })
-      .catch(() => {
-        setStaffList([]);
-        setStaffError("Failed to load staff list");
-      })
-      .finally(() => setFetchingStaff(false));
-  }, [canView]);
 
   const onSubmit = async (data: ManualAttendanceInput) => {
     if (!canCreate) {
@@ -102,6 +73,7 @@ export default function ManualAttendancePage() {
 
       toast({ title: "Success", description: result.message });
       reset({ date: getTodayDate(), type: "check_in", staffId: "", time: "", reason: "" });
+      invalidateDailyReports(data.date);
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
     } finally {
@@ -148,7 +120,7 @@ export default function ManualAttendancePage() {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-2">
               <Label>Staff Member</Label>
-              {fetchingStaff ? (
+              {fetchingStaff && staffList.length === 0 ? (
                 <div className="flex items-center gap-2 py-2">
                   <LoadingSpinner size="sm" />
                   <span className="text-sm text-muted-foreground">Loading staff...</span>

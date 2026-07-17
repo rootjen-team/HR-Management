@@ -4,7 +4,8 @@ import { useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/hooks/use-toast";
-import { cn } from "@/lib/utils";
+import { cn, getTodayDate } from "@/lib/utils";
+import { useInvalidateCache } from "@/hooks/use-data";
 import { ScanAlertDialog } from "@/components/attendance/scan-alert-dialog";
 import {
   ScanConfirmDialog,
@@ -18,6 +19,7 @@ import { PageHeader } from "@/components/layout/page-header";
 type ScanOutcome = "success" | "failed" | "ignored" | "pending";
 
 export default function AttendancePage() {
+  const { invalidateDailyReports } = useInvalidateCache();
   const [processing, setProcessing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -97,6 +99,7 @@ export default function AttendancePage() {
 
         if (res.ok) {
           toast({ title: "Success", description: message });
+          invalidateDailyReports(getTodayDate());
           return "success";
         }
 
@@ -107,7 +110,7 @@ export default function AttendancePage() {
         return "failed";
       }
     },
-    [],
+    [invalidateDailyReports],
   );
 
   const openStaffConfirm = useCallback(async (staffId: string): Promise<ScanOutcome> => {

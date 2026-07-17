@@ -1,61 +1,51 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useCallback } from "react";
+import useSWR from "swr";
 import type { RoleName } from "@/lib/permissions";
 import { hasPermission } from "@/lib/permissions";
+import { fetcher } from "@/lib/fetcher";
+import { AUTH_ME_KEY } from "@/lib/swr-keys";
 
-interface PermissionsState {
-  permissions: string[];
-  role: RoleName | null;
-  loading: boolean;
+interface AuthMeResponse {
+  permissions?: string[];
+  role?: RoleName;
 }
 
-let cachedPermissions: string[] | null = null;
-let cachedRole: RoleName | null = null;
-
 export function usePermissions() {
-  const [state, setState] = useState<PermissionsState>({
-    permissions: cachedPermissions ?? [],
-    role: cachedRole,
-    loading: !cachedPermissions,
-  });
+  const { data, error, isLoading, mutate } = useSWR<AuthMeResponse>(
+    AUTH_ME_KEY,
+    fetcher,
+    { keepPreviousData: true }
+  );
 
-  const fetchPermissions = useCallback(async () => {
-    try {
-      const res = await fetch("/api/auth/me");
-      if (!res.ok) return;
-      const data = await res.json();
-      cachedPermissions = data.permissions ?? [];
-      cachedRole = data.role ?? null;
-      setState({
-        permissions: cachedPermissions ?? [],
-        role: cachedRole,
-        loading: false,
-      });
-    } catch {
-      setState((s) => ({ ...s, loading: false }));
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!cachedPermissions) fetchPermissions();
-  }, [fetchPermissions]);
+  const permissions = data?.permissions ?? [];
+  const role = data?.role ?? null;
+  const loading = isLoading && !data;
 
   const can = useCallback(
     (permission: string) => {
-      if (!state.role) return false;
-      return hasPermission(state.role, permission, state.permissions);
+      if (!role) return false;
+      return hasPermission(role, permission, permissions);
     },
-    [state.role, state.permissions]
+    [role, permissions]
   );
 
   const canAny = useCallback(
-    (permissions: string[]) => {
-      if (!state.role) return false;
-      return permissions.some((p) => hasPermission(state.role!, p, state.permissions));
+    (perms: string[]) => {
+      if (!role) return false;
+      return perms.some((p) => hasPermission(role, p, permissions));
     },
-    [state.role, state.permissions]
+    [role, permissions]
   );
 
-  return { ...state, can, canAny, refresh: fetchPermissions };
+  return {
+    permissions,
+    role,
+    loading,
+    error: error?.message ?? null,
+    can,
+    canAny,
+    refresh: () => mutate(),
+  };
 }

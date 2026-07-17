@@ -1,15 +1,31 @@
 "use client";
 
+import { SWRConfig } from "swr";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/toaster";
 import { SplashScreen } from "@/components/brand/splash-screen";
+import { UserActivityRevalidator } from "@/components/user-activity-revalidator";
+import { fetcher } from "@/lib/fetcher";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <ThemeProvider>
-      <SplashScreen />
-      {children}
-      <Toaster />
-    </ThemeProvider>
+    <SWRConfig
+      value={{
+        fetcher,
+        revalidateOnFocus: true,
+        revalidateOnReconnect: true,
+        revalidateIfStale: false,
+        refreshInterval: 0,
+        dedupingInterval: 5000,
+        keepPreviousData: true,
+      }}
+    >
+      <ThemeProvider>
+        <UserActivityRevalidator />
+        <SplashScreen />
+        {children}
+        <Toaster />
+      </ThemeProvider>
+    </SWRConfig>
   );
 }

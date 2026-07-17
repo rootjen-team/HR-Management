@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Plus, Search, QrCode, Pencil, Trash2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,20 +19,8 @@ import { toast } from "@/hooks/use-toast";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useStaff, useInvalidateCache, type StaffMember } from "@/hooks/use-data";
 import { PageHeader } from "@/components/layout/page-header";
-
-interface StaffMember {
-  id: string;
-  employeeNo: string;
-  firstName?: string;
-  lastName?: string;
-  fullName: string;
-  mobile?: string;
-  nic?: string;
-  sectionName?: string;
-  shiftLabel?: string;
-  status: string;
-}
 
 type StaffAction = "deactivate" | "restore";
 
@@ -44,44 +32,20 @@ interface PendingAction {
 
 export default function StaffPage() {
   const { can, loading: permLoading } = usePermissions();
-  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const { invalidateStaff } = useInvalidateCache();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    staff,
+    loading,
+    error,
+    mutate,
+  } = useStaff({
+    search: search || undefined,
+    status: statusFilter !== "all" ? statusFilter : undefined,
+  });
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
-
-  const fetchStaff = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams();
-      if (search) params.set("search", search);
-      if (statusFilter !== "all") params.set("status", statusFilter);
-
-      const res = await fetch(`/api/staff?${params}`);
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || "Failed to fetch staff");
-        setStaff([]);
-        return;
-      }
-
-      setStaff(Array.isArray(data) ? data : []);
-    } catch {
-      setError("Failed to fetch staff - please check your connection");
-      setStaff([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchStaff();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, statusFilter]);
 
   const openConfirm = (id: string, name: string, action: StaffAction) => {
     setPendingAction({ id, name, action });
@@ -120,7 +84,7 @@ export default function StaffPage() {
             : `${pendingAction.name} restored`,
       });
       setPendingAction(null);
-      fetchStaff();
+      invalidateStaff();
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
     } finally {
@@ -258,7 +222,7 @@ export default function StaffPage() {
           ) : error ? (
             <div className="text-center py-8">
               <p className="text-destructive mb-4">{error}</p>
-              <Button variant="outline" onClick={fetchStaff}>Retry</Button>
+              <Button variant="outline" onClick={() => mutate()}>Retry</Button>
             </div>
           ) : (
             <>

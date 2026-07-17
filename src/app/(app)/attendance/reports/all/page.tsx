@@ -19,6 +19,7 @@ import { getThisWeekRange, getThisMonthRange, validateCustomDateRange } from "@/
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { toast } from "@/hooks/use-toast";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useActiveStaff } from "@/hooks/use-data";
 import {
   type AttendanceRecord,
   type StaffReportGroup,
@@ -30,23 +31,15 @@ import {
 
 type RangeFilter = "week" | "month" | "custom";
 
-interface StaffOption {
-  id: string;
-  employeeNo: string;
-  fullName: string;
-}
-
 export default function AllReportsPage() {
   const { can, loading: permLoading } = usePermissions();
   const canView = can("attendance_reports:view");
+  const { staff: staffList, loading: fetchingStaff } = useActiveStaff();
 
   const [rangeFilter, setRangeFilter] = useState<RangeFilter>("week");
   const [customStartDate, setCustomStartDate] = useState("");
   const [customEndDate, setCustomEndDate] = useState("");
   const [selectedStaffId, setSelectedStaffId] = useState("");
-  const [staffList, setStaffList] = useState<StaffOption[]>([]);
-  const [fetchingStaff, setFetchingStaff] = useState(false);
-
   const [appliedRange, setAppliedRange] = useState<{ startDate: string; endDate: string }>(() =>
     getThisWeekRange()
   );
@@ -58,17 +51,6 @@ export default function AllReportsPage() {
 
   const canExport = can("attendance_reports:export");
   const isGroupedView = rangeFilter === "week" || rangeFilter === "month";
-
-  useEffect(() => {
-    setFetchingStaff(true);
-    fetch("/api/staff?status=active")
-      .then((res) => res.json())
-      .then((data) => {
-        setStaffList(Array.isArray(data) ? data : []);
-      })
-      .catch(() => setStaffList([]))
-      .finally(() => setFetchingStaff(false));
-  }, []);
 
   const fetchGroupedData = useCallback(async (startDate: string, endDate: string) => {
     setLoading(true);
