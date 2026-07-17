@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getAuthFromRequest, requireAuth, createAuditLog } from "@/lib/api-utils";
+import { getAuthFromRequest, requireAuth } from "@/lib/api-utils";
 import { resolveDbUser } from "@/lib/auth";
 import { verifyPassword } from "@/lib/jwt";
-import { clearAllData, resetDatabase } from "@/db/maintenance";
+import { clearAuditLogs } from "@/db/maintenance";
 import { ROLES } from "@/lib/permissions";
 
+const CLEAR_LOGS_CONFIRMATION = "CLEAR LOGS";
+
 const maintenanceSchema = z.object({
-  action: z.enum(["clear-data", "reset"]),
   password: z.string().min(1, "Password is required"),
   confirmation: z.string().min(1, "Confirmation is required"),
 });
@@ -28,10 +29,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { action, password, confirmation } = parsed.data;
+  const { password, confirmation } = parsed.data;
 
-  const expectedConfirmation = action === "clear-data" ? "CLEAR DATA" : "RESET DATABASE";
-  if (confirmation !== expectedConfirmation) {
+  if (confirmation !== CLEAR_LOGS_CONFIRMATION) {
     return NextResponse.json({ error: "Confirmation text does not match" }, { status: 400 });
   }
 
@@ -46,23 +46,14 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    if (action === "clear-data") {
-      const result = await clearAllData();
-      return NextResponse.json({
-        success: true,
-        message: "All data cleared. Run db:seed to restore defaults.",
-        cleared: result.cleared,
-      });
-    }
-
-    const result = await resetDatabase();
+    const result = await clearAuditLogs();
     return NextResponse.json({
       success: true,
-      message: "Database reset. Run db:migrate then db:seed.",
-      dropped: result.dropped,
+      message: `Cleared ${result.cleared} audit log record(s).`,
+      cleared: result.cleared,
     });
   } catch (error) {
-    console.error("Database maintenance error:", error);
-    return NextResponse.json({ error: "Maintenance operation failed" }, { status: 500 });
+    console.error("Clear audit logs error:", error);
+    return NextResponse.json({ error: "Failed to clear audit logs" }, { status: 500 });
   }
 }

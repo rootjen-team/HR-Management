@@ -25,6 +25,14 @@ async function withConnection<T>(fn: (conn: mysql.Connection) => Promise<T>): Pr
   }
 }
 
+export async function clearAuditLogs(): Promise<{ cleared: number }> {
+  return withConnection(async (conn) => {
+    const [result] = await conn.query("DELETE FROM `audit_logs`");
+    const header = result as mysql.ResultSetHeader;
+    return { cleared: header.affectedRows ?? 0 };
+  });
+}
+
 export async function clearAllData(): Promise<{ cleared: string[] }> {
   return withConnection(async (conn) => {
     await conn.query("SET FOREIGN_KEY_CHECKS = 0");

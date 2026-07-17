@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Trash2, RotateCcw } from "lucide-react";
+import { ScrollText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,24 +9,24 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { toast } from "@/hooks/use-toast";
 
-type MaintenanceAction = "clear-data" | "reset";
+const CLEAR_LOGS_CONFIRMATION = "CLEAR LOGS";
 
 export function DatabaseMaintenance() {
   const [password, setPassword] = useState("");
-  const [clearConfirmation, setClearConfirmation] = useState("");
-  const [resetConfirmation, setResetConfirmation] = useState("");
-  const [loading, setLoading] = useState<MaintenanceAction | null>(null);
-  const [pendingAction, setPendingAction] = useState<MaintenanceAction | null>(null);
+  const [confirmation, setConfirmation] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const runMaintenance = async (action: MaintenanceAction) => {
-    const confirmation = action === "clear-data" ? clearConfirmation : resetConfirmation;
+  const canSubmit =
+    password.length > 0 && confirmation === CLEAR_LOGS_CONFIRMATION && !loading;
 
-    setLoading(action);
+  const clearLogs = async () => {
+    setLoading(true);
     try {
       const res = await fetch("/api/db/maintenance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, password, confirmation }),
+        body: JSON.stringify({ password, confirmation }),
       });
 
       const text = await res.text();
@@ -38,18 +38,13 @@ export function DatabaseMaintenance() {
       }
 
       toast({ title: "Success", description: result.message });
-
-      if (action === "clear-data") {
-        setClearConfirmation("");
-      } else {
-        setResetConfirmation("");
-      }
       setPassword("");
-      setPendingAction(null);
+      setConfirmation("");
+      setConfirmOpen(false);
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
     } finally {
-      setLoading(null);
+      setLoading(false);
     }
   };
 
@@ -57,12 +52,13 @@ export function DatabaseMaintenance() {
     <div className="space-y-6">
       <Card className="border-destructive/50">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-destructive">
-            <AlertTriangle className="h-5 w-5" />
-            Danger Zone
+          <CardTitle className="flex items-center gap-2">
+            <ScrollText className="h-5 w-5" />
+            Clear Audit Logs
           </CardTitle>
           <CardDescription>
-            Destructive database operations. Super Admin password required.
+            Permanently delete all audit log entries. Super Admin password and confirmation required.
+            Staff, attendance, and other data are not affected.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -74,91 +70,41 @@ export function DatabaseMaintenance() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Confirm with your login password"
+              disabled={loading}
             />
           </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Trash2 className="h-5 w-5" />
-            Clear All Data
-          </CardTitle>
-          <CardDescription>
-            Deletes all rows from every table. Tables and schema are kept. Run seed afterwards to restore defaults.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="clear-confirmation">Type CLEAR DATA to confirm</Label>
+            <Label htmlFor="clear-logs-confirmation">
+              Type {CLEAR_LOGS_CONFIRMATION} to confirm
+            </Label>
             <Input
-              id="clear-confirmation"
-              value={clearConfirmation}
-              onChange={(e) => setClearConfirmation(e.target.value)}
-              placeholder="CLEAR DATA"
+              id="clear-logs-confirmation"
+              value={confirmation}
+              onChange={(e) => setConfirmation(e.target.value)}
+              placeholder={CLEAR_LOGS_CONFIRMATION}
+              disabled={loading}
             />
           </div>
           <Button
+            type="button"
             variant="destructive"
-            disabled={loading !== null || !password || clearConfirmation !== "CLEAR DATA"}
-            onClick={() => setPendingAction("clear-data")}
+            disabled={!canSubmit}
+            onClick={() => setConfirmOpen(true)}
           >
-            Clear All Data
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card className="border-destructive">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-destructive">
-            <RotateCcw className="h-5 w-5" />
-            Reset Database
-          </CardTitle>
-          <CardDescription>
-            Drops all tables including schema and migration history. You must run migrate and seed again.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="reset-confirmation">Type RESET DATABASE to confirm</Label>
-            <Input
-              id="reset-confirmation"
-              value={resetConfirmation}
-              onChange={(e) => setResetConfirmation(e.target.value)}
-              placeholder="RESET DATABASE"
-            />
-          </div>
-          <Button
-            variant="destructive"
-            disabled={loading !== null || !password || resetConfirmation !== "RESET DATABASE"}
-            onClick={() => setPendingAction("reset")}
-          >
-            Reset Database
+            Clear Audit Logs
           </Button>
         </CardContent>
       </Card>
 
       <ConfirmDialog
-        open={pendingAction === "clear-data"}
-        onOpenChange={(open) => !open && setPendingAction(null)}
-        title="Clear All Data"
-        description="This will permanently delete all rows from every table. Tables and schema will be kept. You must run seed afterwards to restore defaults."
-        confirmLabel="Clear All Data"
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="Clear Audit Logs"
+        description="This will permanently delete all audit log records. This action cannot be undone."
+        confirmLabel="Clear Audit Logs"
         variant="destructive"
-        loading={loading === "clear-data"}
-        onConfirm={() => runMaintenance("clear-data")}
-      />
-
-      <ConfirmDialog
-        open={pendingAction === "reset"}
-        onOpenChange={(open) => !open && setPendingAction(null)}
-        title="Reset Database"
-        description="This will drop all tables including schema and migration history. You must run migrate and seed again. This cannot be undone."
-        confirmLabel="Reset Database"
-        variant="destructive"
-        loading={loading === "reset"}
-        onConfirm={() => runMaintenance("reset")}
+        loading={loading}
+        onConfirm={clearLogs}
       />
     </div>
   );

@@ -144,7 +144,7 @@ export default function SettingsPage() {
             </TabsTrigger>
             {isSuperAdmin && (
               <TabsTrigger value="database" className="flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm">
-                Database
+                Audit Logs
               </TabsTrigger>
             )}
           </TabsList>
