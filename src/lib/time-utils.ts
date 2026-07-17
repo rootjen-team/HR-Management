@@ -19,10 +19,33 @@ export function normalizeTimeToDb(time: string): string {
   return time.length === 5 ? `${time}:00` : time;
 }
 
+/** Normalize MySQL time / HTML time input to HH:mm:ss for calculations */
+export function normalizeShiftTime(
+  time: string | Date | null | undefined
+): string | null {
+  if (time == null || time === "") return null;
+
+  if (time instanceof Date) {
+    // MySQL TIME is a wall-clock value — use local hours, not UTC
+    const hours = time.getHours();
+    const minutes = time.getMinutes();
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`;
+  }
+
+  if (typeof time === "string") {
+    const trimmed = time.trim();
+    if (!trimmed) return null;
+    return trimmed.length === 5 ? `${trimmed}:00` : trimmed;
+  }
+
+  return null;
+}
+
 /** Convert MySQL time to HTML time input value (HH:mm) */
-export function normalizeTimeForInput(time: string | null | undefined): string {
-  if (!time) return "";
-  return time.slice(0, 5);
+export function normalizeTimeForInput(time: string | Date | null | undefined): string {
+  const normalized = normalizeShiftTime(time);
+  if (!normalized) return "";
+  return normalized.slice(0, 5);
 }
 
 export function parseTimeToMinutes(time: string): number {
@@ -30,15 +53,4 @@ export function parseTimeToMinutes(time: string): number {
   return hours * 60 + minutes;
 }
 
-export function isLateArrival(
-  checkIn: Date,
-  shiftStartTime: string,
-  graceMinutes: number,
-  lateThresholdMinutes: number
-): boolean {
-  const [hours, minutes] = shiftStartTime.split(":").map(Number);
-  const shiftStart = new Date(checkIn);
-  shiftStart.setHours(hours, minutes, 0, 0);
-  const lateAfter = new Date(shiftStart.getTime() + lateThresholdMinutes * 60000);
-  return checkIn > lateAfter;
-}
+export { isLateCheckIn as isLateArrival } from "@/lib/attendance-metrics";

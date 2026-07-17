@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq, and, sql, inArray, desc, like, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { staff, attendance, sections, attendanceLogs, users } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission, createAuditLog } from "@/lib/api-utils";
+import { staff, attendance, sections, attendanceLogs, users, shifts } from "@/db/schema";
+import { getAuthFromRequest, requireAuth, requirePermission } from "@/lib/api-utils";
 import { getTodayDate, parseDateString } from "@/lib/utils";
 import { getThisMonthRange } from "@/lib/date-ranges";
+import { getSetting } from "@/lib/settings";
+import { getAppTimezone } from "@/lib/app-timezone";
+import {
+  enrichRecordsWithMetrics,
+  computeMetricsTotals,
+  toPublicReportRecord,
+} from "@/lib/attendance-report-utils";
+import { isRecordLate } from "@/lib/attendance-metrics";
 
 function parseLeaveReason(reason: string | null | undefined): string {
   if (!reason) return "No reason recorded";
@@ -19,7 +27,8 @@ export async function GET(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url);
-  const date = searchParams.get("date") || getTodayDate();
+  const timeZone = await getAppTimezone();
+  const date = searchParams.get("date") || getTodayDate(timeZone);
   const sectionId = searchParams.get("sectionId");
   const type = searchParams.get("type") || "daily";
 
@@ -27,6 +36,8 @@ export async function GET(request: NextRequest) {
     if (!requirePermission(user, "dashboard:view")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const defaultGrace = parseInt(await getSetting("grace_minutes", "15"), 10) || 15;
 
     const totalStaff = await db
       .select({ count: sql<number>`count(*)` })
@@ -54,6 +65,26 @@ export async function GET(request: NextRequest) {
     todayAttendance.forEach((row) => {
       statusCounts[row.status] = Number(row.count);
     });
+
+    const todayRecords = await db
+      .select({
+        status: attendance.status,
+        checkIn: attendance.checkIn,
+        shiftStartTime: staff.shiftStartTime,
+        shiftEndTime: staff.shiftEndTime,
+        legacyShiftStart: shifts.startTime,
+        legacyShiftEnd: shifts.endTime,
+        gracePeriodMinutes: shifts.gracePeriodMinutes,
+      })
+      .from(attendance)
+      .innerJoin(staff, eq(attendance.staffId, staff.id))
+      .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
+      .where(eq(attendance.date, parseDateString(date)));
+
+    const computedLateCount = enrichRecordsWithMetrics(todayRecords, defaultGrace, timeZone).filter(
+      (r) => isRecordLate(r.status, r.lateMinutes)
+    ).length;
+    statusCounts.late = computedLateCount;
 
     const totalActive = Number(totalStaff[0]?.count || 0);
     const accounted = Object.values(statusCounts).reduce((a, b) => a + b, 0);
@@ -117,7 +148,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       totalStaff: totalActive,
       ...statusCounts,
-      checkedIn: statusCounts.working + statusCounts.late,
+      checkedIn: statusCounts.working + statusCounts.checked_out + statusCounts.late,
       weeklyTrend,
       monthSummary,
     });
@@ -129,6 +160,8 @@ export async function GET(request: NextRequest) {
 
   const conditions = [eq(attendance.date, parseDateString(date))];
   if (sectionId) conditions.push(eq(staff.sectionId, parseInt(sectionId)));
+
+  const defaultGrace = parseInt(await getSetting("grace_minutes", "15"), 10) || 15;
 
   const records = await db
     .select({
@@ -142,28 +175,44 @@ export async function GET(request: NextRequest) {
       checkOut: attendance.checkOut,
       status: attendance.status,
       manual: attendance.manual,
+      shiftStartTime: staff.shiftStartTime,
+      shiftEndTime: staff.shiftEndTime,
+      legacyShiftStart: shifts.startTime,
+      legacyShiftEnd: shifts.endTime,
+      gracePeriodMinutes: shifts.gracePeriodMinutes,
     })
     .from(attendance)
     .innerJoin(staff, eq(attendance.staffId, staff.id))
     .leftJoin(sections, eq(staff.sectionId, sections.id))
+    .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
     .where(and(...conditions))
     .orderBy(staff.fullName);
 
+  const enrichedRecords = enrichRecordsWithMetrics(records, defaultGrace, timeZone).map((record) =>
+    toPublicReportRecord(record)
+  );
+
   if (type === "late") {
-    const lateRecords = records.filter((r) => r.status === "late");
+    const lateRecords = enrichedRecords.filter((r) =>
+      isRecordLate(r.status, r.lateMinutes)
+    );
     return NextResponse.json({ date, records: lateRecords, count: lateRecords.length });
   }
 
   if (type === "missing_checkout") {
-    const missing = records.filter(
-      (r) => r.checkIn && !r.checkOut && !["checked_out", "leave"].includes(r.status)
+    const missing = enrichedRecords.filter(
+      (r) =>
+        r.checkIn &&
+        !r.checkOut &&
+        r.status != null &&
+        !["checked_out", "leave"].includes(r.status)
     );
     return NextResponse.json({ date, records: missing, count: missing.length });
   }
 
   if (type === "leave") {
-    const leaveRecords = records.filter((r) => r.status === "leave");
-    const leaveIds = leaveRecords.map((r) => r.id);
+    const leaveRecords = enrichedRecords.filter((r) => r.status === "leave" && r.id != null);
+    const leaveIds = leaveRecords.map((r) => r.id!);
 
     const logs =
       leaveIds.length > 0
@@ -193,7 +242,7 @@ export async function GET(request: NextRequest) {
     }
 
     const enriched = leaveRecords.map((record) => {
-      const log = logByAttendance.get(record.id);
+      const log = logByAttendance.get(record.id!);
       return {
         ...record,
         leaveReason: parseLeaveReason(log?.reason),
@@ -206,14 +255,9 @@ export async function GET(request: NextRequest) {
   }
 
   if (type === "overtime") {
-    const overtime = records
-      .filter((r) => r.checkIn && r.checkOut)
-      .map((r) => {
-        const hours =
-          (new Date(r.checkOut!).getTime() - new Date(r.checkIn!).getTime()) / (1000 * 60 * 60);
-        return { ...r, hoursWorked: Math.round(hours * 100) / 100 };
-      })
-      .filter((r) => r.hoursWorked > 8);
+    const overtime = enrichedRecords.filter(
+      (r) => r.checkIn && r.checkOut && (r.extraCheckOutMinutes ?? 0) > 0
+    );
     return NextResponse.json({ date, records: overtime, count: overtime.length });
   }
 
@@ -232,7 +276,7 @@ export async function GET(request: NextRequest) {
         : eq(staff.status, "active")
     );
 
-  const attendedIds = new Set(records.map((r) => r.staffId));
+  const attendedIds = new Set(enrichedRecords.map((r) => r.staffId));
   const absentStaff = allActiveStaff
     .filter((s) => !attendedIds.has(s.id))
     .map((s) => ({
@@ -241,19 +285,31 @@ export async function GET(request: NextRequest) {
       fullName: s.fullName,
       sectionName: s.sectionName,
       status: "absent" as const,
+      hoursWorked: null,
+      lateMinutes: null,
+      earlyCheckInMinutes: null,
+      extraCheckOutMinutes: null,
+      extraTimeMinutes: null,
     }));
+
+  const hoursTotals = computeMetricsTotals(enrichedRecords);
 
   return NextResponse.json({
     date,
-    records: [...records, ...absentStaff],
+    records: [...enrichedRecords, ...absentStaff],
     summary: {
       total: allActiveStaff.length,
-      present: records.filter((r) => ["present", "working", "checked_out"].includes(r.status)).length,
-      late: records.filter((r) => r.status === "late").length,
-      working: records.filter((r) => r.status === "working").length,
-      checkedOut: records.filter((r) => r.status === "checked_out").length,
-      leave: records.filter((r) => r.status === "leave").length,
+      present: enrichedRecords.filter((r) =>
+        r.status != null && ["present", "working", "checked_out"].includes(r.status)
+      ).length,
+      late: enrichedRecords.filter((r) => isRecordLate(r.status, r.lateMinutes)).length,
+      working: enrichedRecords.filter((r) => r.status === "working").length,
+      checkedOut: enrichedRecords.filter((r) => r.status === "checked_out").length,
+      leave: enrichedRecords.filter((r) => r.status === "leave").length,
       absent: absentStaff.length,
+      totalHoursWorked: hoursTotals.totalHoursWorked,
+      totalLateMinutes: hoursTotals.totalLateMinutes,
+      totalExtraTimeMinutes: hoursTotals.totalExtraTimeMinutes,
     },
   });
 }

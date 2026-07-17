@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq, and, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { staff, attendance, sections } from "@/db/schema";
+import { staff, attendance, sections, shifts } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission } from "@/lib/api-utils";
 import { parseDateString } from "@/lib/utils";
 import { validateCustomDateRange } from "@/lib/date-ranges";
+import { getSetting } from "@/lib/settings";
+import { getAppTimezone } from "@/lib/app-timezone";
+import {
+  enrichRecordsWithMetrics,
+  computeMetricsTotals,
+  toPublicReportRecord,
+  type AttendanceRecordWithMetrics,
+} from "@/lib/attendance-report-utils";
 
 interface RangeRecord {
   id: number;
@@ -17,6 +25,11 @@ interface RangeRecord {
   checkOut: string | Date | null;
   status: string;
   manual: boolean | null;
+  hoursWorked: number | null;
+  lateMinutes: number | null;
+  earlyCheckInMinutes: number | null;
+  extraCheckOutMinutes: number | null;
+  extraTimeMinutes: number | null;
 }
 
 interface StaffGroupStats {
@@ -26,6 +39,9 @@ interface StaffGroupStats {
   checked_out: number;
   leave: number;
   totalDays: number;
+  totalHoursWorked: number;
+  totalLateMinutes: number;
+  totalExtraTimeMinutes: number;
 }
 
 interface StaffGroup {
@@ -37,20 +53,28 @@ interface StaffGroup {
   stats: StaffGroupStats;
 }
 
-function computeStaffStats(records: RangeRecord[]): StaffGroupStats {
+type SerializedRangeRecord = Omit<RangeRecord, keyof AttendanceRecordWithMetrics> &
+  AttendanceRecordWithMetrics;
+
+function computeStaffStats(records: SerializedRangeRecord[]): StaffGroupStats {
+  const metricsTotals = computeMetricsTotals(records);
+
   return {
     present: records.filter((r) =>
       ["present", "working", "checked_out", "late"].includes(r.status)
     ).length,
-    late: records.filter((r) => r.status === "late").length,
+    late: records.filter((r) => r.status === "late" || (r.lateMinutes ?? 0) > 0).length,
     working: records.filter((r) => r.status === "working").length,
     checked_out: records.filter((r) => r.status === "checked_out").length,
     leave: records.filter((r) => r.status === "leave").length,
     totalDays: records.length,
+    totalHoursWorked: metricsTotals.totalHoursWorked,
+    totalLateMinutes: metricsTotals.totalLateMinutes,
+    totalExtraTimeMinutes: metricsTotals.totalExtraTimeMinutes,
   };
 }
 
-function groupRecordsByStaff(records: RangeRecord[]): StaffGroup[] {
+function groupRecordsByStaff(records: SerializedRangeRecord[]): StaffGroup[] {
   const map = new Map<string, StaffGroup>();
 
   for (const record of records) {
@@ -61,7 +85,17 @@ function groupRecordsByStaff(records: RangeRecord[]): StaffGroup[] {
         fullName: record.fullName,
         sectionName: record.sectionName,
         records: [],
-        stats: { present: 0, late: 0, working: 0, checked_out: 0, leave: 0, totalDays: 0 },
+        stats: {
+          present: 0,
+          late: 0,
+          working: 0,
+          checked_out: 0,
+          leave: 0,
+          totalDays: 0,
+          totalHoursWorked: 0,
+          totalLateMinutes: 0,
+          totalExtraTimeMinutes: 0,
+        },
       });
     }
     map.get(record.staffId)!.records.push(record);
@@ -109,6 +143,9 @@ export async function GET(request: NextRequest) {
 
   if (staffId) conditions.push(eq(attendance.staffId, staffId));
 
+  const defaultGrace = parseInt(await getSetting("grace_minutes", "15"), 10) || 15;
+  const timeZone = await getAppTimezone();
+
   const records = await db
     .select({
       id: attendance.id,
@@ -121,10 +158,16 @@ export async function GET(request: NextRequest) {
       checkOut: attendance.checkOut,
       status: attendance.status,
       manual: attendance.manual,
+      shiftStartTime: staff.shiftStartTime,
+      shiftEndTime: staff.shiftEndTime,
+      legacyShiftStart: shifts.startTime,
+      legacyShiftEnd: shifts.endTime,
+      gracePeriodMinutes: shifts.gracePeriodMinutes,
     })
     .from(attendance)
     .innerJoin(staff, eq(attendance.staffId, staff.id))
     .leftJoin(sections, eq(staff.sectionId, sections.id))
+    .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
     .where(
       sectionId
         ? and(...conditions, eq(staff.sectionId, parseInt(sectionId)))
@@ -132,12 +175,9 @@ export async function GET(request: NextRequest) {
     )
     .orderBy(staff.fullName, attendance.date);
 
-  const serialized = records.map((r) => ({
-    ...r,
-    date: r.date?.toISOString?.() ?? r.date,
-    checkIn: r.checkIn?.toISOString?.() ?? r.checkIn,
-    checkOut: r.checkOut?.toISOString?.() ?? r.checkOut,
-  }));
+  const serialized = enrichRecordsWithMetrics(records, defaultGrace, timeZone).map((record) =>
+    toPublicReportRecord(record)
+  ) as SerializedRangeRecord[];
 
   if (groupBy === "staff") {
     const groups = groupRecordsByStaff(serialized);

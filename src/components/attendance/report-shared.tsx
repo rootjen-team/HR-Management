@@ -6,6 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatDate, formatTime, formatDateTime, cn } from "@/lib/utils";
+import {
+  formatDurationMinutes,
+  formatExtraTime,
+  formatHours,
+  getDisplayStatus,
+  isRecordLate,
+} from "@/lib/attendance-metrics";
 
 export interface AttendanceRecord {
   id?: number;
@@ -18,6 +25,11 @@ export interface AttendanceRecord {
   checkOut?: string;
   status: string;
   manual?: boolean;
+  hoursWorked?: number | null;
+  lateMinutes?: number | null;
+  earlyCheckInMinutes?: number | null;
+  extraCheckOutMinutes?: number | null;
+  extraTimeMinutes?: number | null;
 }
 
 export interface ReportSummary {
@@ -28,6 +40,9 @@ export interface ReportSummary {
   checkedOut: number;
   absent: number;
   leave?: number;
+  totalHoursWorked?: number;
+  totalLateMinutes?: number;
+  totalExtraTimeMinutes?: number;
 }
 
 export interface LeaveRecord extends AttendanceRecord {
@@ -53,6 +68,9 @@ export interface StaffGroupStats {
   checked_out: number;
   leave: number;
   totalDays: number;
+  totalHoursWorked?: number;
+  totalLateMinutes?: number;
+  totalExtraTimeMinutes?: number;
 }
 
 export interface StaffReportGroup {
@@ -76,6 +94,9 @@ export function exportGroupedCSV(groups: StaffReportGroup[], filename: string) {
     "Date",
     "Check In",
     "Check Out",
+    "Hours Worked",
+    "Late",
+    "Extra Time",
     "Status",
     "Manual",
   ];
@@ -89,6 +110,9 @@ export function exportGroupedCSV(groups: StaffReportGroup[], filename: string) {
         r.date ? formatDate(r.date) : "",
         r.checkIn ? formatTime(r.checkIn) : "",
         r.checkOut ? formatTime(r.checkOut) : "",
+        r.hoursWorked != null ? String(r.hoursWorked) : "",
+        formatDurationMinutes(r.lateMinutes),
+        formatExtraTime(r.earlyCheckInMinutes, r.extraCheckOutMinutes),
         r.status,
         r.manual ? "Yes" : "No",
       ]);
@@ -134,8 +158,31 @@ export function exportCSV(
   options?: { includeDate?: boolean }
 ) {
   const headers = options?.includeDate
-    ? ["Employee No", "Name", "Section", "Date", "Check In", "Check Out", "Status", "Manual"]
-    : ["Employee No", "Name", "Section", "Check In", "Check Out", "Status", "Manual"];
+    ? [
+        "Employee No",
+        "Name",
+        "Section",
+        "Date",
+        "Check In",
+        "Check Out",
+        "Hours Worked",
+        "Late",
+        "Extra Time",
+        "Status",
+        "Manual",
+      ]
+    : [
+        "Employee No",
+        "Name",
+        "Section",
+        "Check In",
+        "Check Out",
+        "Hours Worked",
+        "Late",
+        "Extra Time",
+        "Status",
+        "Manual",
+      ];
 
   const rows = records.map((r) => {
     const base = [r.employeeNo, r.fullName, r.sectionName || ""];
@@ -145,6 +192,9 @@ export function exportCSV(
     base.push(
       r.checkIn ? formatTime(r.checkIn) : "",
       r.checkOut ? formatTime(r.checkOut) : "",
+      r.hoursWorked != null ? String(r.hoursWorked) : "",
+      formatDurationMinutes(r.lateMinutes),
+      formatExtraTime(r.earlyCheckInMinutes, r.extraCheckOutMinutes),
       r.status,
       r.manual ? "Yes" : "No"
     );
@@ -161,7 +211,8 @@ export function exportCSV(
   URL.revokeObjectURL(url);
 }
 
-export function statusBadge(status: string) {
+export function statusBadge(status: string, lateMinutes?: number | null) {
+  const displayStatus = getDisplayStatus({ status, lateMinutes });
   const variants: Record<string, "default" | "success" | "warning" | "destructive" | "secondary"> = {
     present: "success",
     working: "default",
@@ -170,7 +221,7 @@ export function statusBadge(status: string) {
     absent: "destructive",
     leave: "warning",
   };
-  return <Badge variant={variants[status] || "default"}>{status.replace("_", " ")}</Badge>;
+  return <Badge variant={variants[displayStatus] || "default"}>{displayStatus.replace("_", " ")}</Badge>;
 }
 
 export function isAbsentRecord(record: AttendanceRecord) {
@@ -191,11 +242,11 @@ export function RecordTable({
   onMarkLeave?: (record: AttendanceRecord) => void;
 }) {
   const hasActionCol = showLeaveAction && canMarkLeave;
-  const colCount = 6 + (showDate ? 1 : 0) + (hasActionCol ? 1 : 0);
+  const colCount = 9 + (showDate ? 1 : 0) + (hasActionCol ? 1 : 0);
 
   return (
     <div className="overflow-x-auto -mx-4 sm:mx-0">
-      <table className="w-full min-w-[640px] text-sm">
+      <table className="w-full min-w-[900px] text-sm">
         <thead>
           <tr className="border-b bg-muted/50">
             <th className="text-left p-2">Emp No</th>
@@ -204,6 +255,9 @@ export function RecordTable({
             {showDate && <th className="text-left p-2">Date</th>}
             <th className="text-left p-2">Check In</th>
             <th className="text-left p-2">Check Out</th>
+            <th className="text-left p-2">Hours</th>
+            <th className="text-left p-2">Late</th>
+            <th className="text-left p-2">Extra</th>
             <th className="text-left p-2">Status</th>
             {hasActionCol && <th className="table-actions-header text-left">Action</th>}
           </tr>
@@ -219,7 +273,12 @@ export function RecordTable({
               )}
               <td className="p-2">{r.checkIn ? formatTime(r.checkIn) : "-"}</td>
               <td className="p-2">{r.checkOut ? formatTime(r.checkOut) : "-"}</td>
-              <td className="p-2">{statusBadge(r.status)}</td>
+              <td className="p-2 whitespace-nowrap">{formatHours(r.hoursWorked)}</td>
+              <td className="p-2 whitespace-nowrap">{formatDurationMinutes(r.lateMinutes)}</td>
+              <td className="p-2 whitespace-nowrap">
+                {formatExtraTime(r.earlyCheckInMinutes, r.extraCheckOutMinutes)}
+              </td>
+              <td className="p-2">{statusBadge(r.status, r.lateMinutes)}</td>
               {hasActionCol && (
                 <td className="table-actions-cell">
                   <Button
@@ -257,12 +316,15 @@ export function RecordTable({
 export function StaffDayRecordsTable({ records }: { records: AttendanceRecord[] }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[480px] text-sm">
+      <table className="w-full min-w-[720px] text-sm">
         <thead>
           <tr className="border-b bg-muted/30">
             <th className="text-left p-2">Date</th>
             <th className="text-left p-2">Check In</th>
             <th className="text-left p-2">Check Out</th>
+            <th className="text-left p-2">Hours</th>
+            <th className="text-left p-2">Late</th>
+            <th className="text-left p-2">Extra</th>
             <th className="text-left p-2">Status</th>
             <th className="text-left p-2">Manual</th>
           </tr>
@@ -273,13 +335,18 @@ export function StaffDayRecordsTable({ records }: { records: AttendanceRecord[] 
               <td className="p-2 whitespace-nowrap">{r.date ? formatDate(r.date) : "-"}</td>
               <td className="p-2">{r.checkIn ? formatTime(r.checkIn) : "-"}</td>
               <td className="p-2">{r.checkOut ? formatTime(r.checkOut) : "-"}</td>
-              <td className="p-2">{statusBadge(r.status)}</td>
+              <td className="p-2 whitespace-nowrap">{formatHours(r.hoursWorked)}</td>
+              <td className="p-2 whitespace-nowrap">{formatDurationMinutes(r.lateMinutes)}</td>
+              <td className="p-2 whitespace-nowrap">
+                {formatExtraTime(r.earlyCheckInMinutes, r.extraCheckOutMinutes)}
+              </td>
+              <td className="p-2">{statusBadge(r.status, r.lateMinutes)}</td>
               <td className="p-2">{r.manual ? "Yes" : "No"}</td>
             </tr>
           ))}
           {records.length === 0 && (
             <tr>
-              <td colSpan={5} className="p-4 text-center text-muted-foreground">
+              <td colSpan={8} className="p-4 text-center text-muted-foreground">
                 No records in this period
               </td>
             </tr>
@@ -341,6 +408,21 @@ export function GroupedStaffReport({ groups }: { groups: StaffReportGroup[] }) {
                         )}
                         {group.stats.leave > 0 && (
                           <Badge variant="warning">{group.stats.leave} leave</Badge>
+                        )}
+                        {(group.stats.totalHoursWorked ?? 0) > 0 && (
+                          <Badge variant="outline">
+                            {formatHours(group.stats.totalHoursWorked)} worked
+                          </Badge>
+                        )}
+                        {(group.stats.totalLateMinutes ?? 0) > 0 && (
+                          <Badge variant="warning">
+                            {formatDurationMinutes(group.stats.totalLateMinutes)} late total
+                          </Badge>
+                        )}
+                        {(group.stats.totalExtraTimeMinutes ?? 0) > 0 && (
+                          <Badge variant="outline">
+                            {formatDurationMinutes(group.stats.totalExtraTimeMinutes)} extra
+                          </Badge>
                         )}
                       </div>
                     </div>

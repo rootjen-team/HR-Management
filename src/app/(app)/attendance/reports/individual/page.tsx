@@ -25,6 +25,7 @@ import {
   exportCSV,
   StaffDayRecordsTable,
 } from "@/components/attendance/report-shared";
+import { formatHours, formatDurationMinutes } from "@/lib/attendance-metrics";
 
 type RangeFilter = "week" | "month" | "custom";
 
@@ -158,6 +159,15 @@ export default function IndividualSummaryPage() {
         { label: "Working", value: stats.working },
         { label: "Checked Out", value: stats.checked_out },
         { label: "Leave", value: stats.leave },
+        ...(stats.totalHoursWorked != null && stats.totalHoursWorked > 0
+          ? [{ label: "Hours Worked", value: formatHours(stats.totalHoursWorked) }]
+          : []),
+        ...(stats.totalLateMinutes != null && stats.totalLateMinutes > 0
+          ? [{ label: "Late Total", value: formatDurationMinutes(stats.totalLateMinutes) }]
+          : []),
+        ...(stats.totalExtraTimeMinutes != null && stats.totalExtraTimeMinutes > 0
+          ? [{ label: "Extra Time", value: formatDurationMinutes(stats.totalExtraTimeMinutes) }]
+          : []),
       ]
     : [];
 

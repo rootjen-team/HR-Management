@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { DEFAULT_TIMEZONE, getTodayDateInTimezone } from "@/lib/timezone-utils";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -30,9 +31,8 @@ export function formatDateTime(date: Date | string | null): string {
   return `${formatDate(date)} ${formatTime(date)}`;
 }
 
-export function getTodayDate(): string {
-  const now = new Date();
-  return now.toISOString().split("T")[0];
+export function getTodayDate(timeZone: string = DEFAULT_TIMEZONE): string {
+  return getTodayDateInTimezone(timeZone);
 }
 
 export function parseDateString(dateStr: string): Date {

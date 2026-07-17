@@ -4,7 +4,10 @@ import { db } from "@/db";
 import { staff, attendance, attendanceLogs, shifts } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog, resolveUserIdForDb } from "@/lib/api-utils";
 import { scanAttendanceSchema } from "@/lib/validations";
-import { getMinimumCheckoutGapMinutes, getSetting } from "@/lib/settings";
+import { getMinimumCheckoutGapMinutes } from "@/lib/settings";
+import { isLateCheckIn, computeHoursWorked } from "@/lib/attendance-metrics";
+import { resolveStaffShiftContext } from "@/lib/attendance-shift";
+import { getAppTimezone } from "@/lib/app-timezone";
 import { getTodayDate, parseDateString } from "@/lib/utils";
 import {
   resolveStaffByIdentifier,
@@ -32,7 +35,8 @@ export async function POST(request: NextRequest) {
   }
 
   const { staffId: staffIdentifier, type } = parsed.data;
-  const today = getTodayDate();
+  const timeZone = await getAppTimezone();
+  const today = getTodayDate(timeZone);
   const now = new Date();
 
   const resolved = await resolveStaffByIdentifier(staffIdentifier);
@@ -59,9 +63,10 @@ export async function POST(request: NextRequest) {
       employeeNo: staff.employeeNo,
       status: staff.status,
       shiftStartTime: staff.shiftStartTime,
+      shiftEndTime: staff.shiftEndTime,
       legacyShiftStart: shifts.startTime,
+      legacyShiftEnd: shifts.endTime,
       gracePeriodMinutes: shifts.gracePeriodMinutes,
-      lateThresholdMinutes: shifts.lateThresholdMinutes,
     })
     .from(staff)
     .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
@@ -87,22 +92,17 @@ export async function POST(request: NextRequest) {
     }
 
     let status: "present" | "late" = "present";
-    const shiftStartTime = staffMember[0].shiftStartTime || staffMember[0].legacyShiftStart;
-    if (shiftStartTime) {
-      const [hours, minutes] = shiftStartTime.split(":").map(Number);
-      const shiftStart = new Date(now);
-      shiftStart.setHours(hours, minutes, 0, 0);
-      const graceMinutes =
-        staffMember[0].gracePeriodMinutes ||
-        parseInt(await getSetting("grace_minutes", "15"), 10) ||
-        15;
-      const lateThreshold =
-        staffMember[0].lateThresholdMinutes || graceMinutes + 15;
-      const graceEnd = new Date(shiftStart.getTime() + graceMinutes * 60000);
-      const lateEnd = new Date(shiftStart.getTime() + lateThreshold * 60000);
-
-      if (now > lateEnd) status = "late";
-      else if (now > graceEnd) status = "late";
+    const shiftContext = await resolveStaffShiftContext(staffMember[0]);
+    if (
+      shiftContext.shiftStartTime &&
+      isLateCheckIn(
+        now,
+        shiftContext.shiftStartTime,
+        shiftContext.gracePeriodMinutes,
+        timeZone
+      )
+    ) {
+      status = "late";
     }
 
     if (existing.length > 0) {
@@ -166,7 +166,7 @@ export async function POST(request: NextRequest) {
     const minGapMinutes = await getMinimumCheckoutGapMinutes();
     const checkInTime = new Date(existing[0].checkIn);
     const minutesWorked = (now.getTime() - checkInTime.getTime()) / (1000 * 60);
-    const hoursWorked = minutesWorked / 60;
+    const hoursWorked = computeHoursWorked(checkInTime, now);
 
     if (minutesWorked < minGapMinutes) {
       const gapLabel =
@@ -177,7 +177,7 @@ export async function POST(request: NextRequest) {
         {
           error: `Early checkout - minimum ${gapLabel} required before checkout`,
           staffName: staffMember[0].fullName,
-          hoursWorked: Math.round(hoursWorked * 100) / 100,
+          hoursWorked,
           code: "EARLY_CHECKOUT",
         },
         { status: 400 }
@@ -204,7 +204,7 @@ export async function POST(request: NextRequest) {
       staffName: staffMember[0].fullName,
       type: "check_out",
       time: now.toISOString(),
-      hoursWorked: Math.round(hoursWorked * 100) / 100,
+      hoursWorked,
     });
   }
 

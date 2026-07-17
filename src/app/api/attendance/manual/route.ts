@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/db";
-import { staff, attendance, attendanceLogs } from "@/db/schema";
+import { staff, attendance, attendanceLogs, shifts } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog, resolveUserIdForDb } from "@/lib/api-utils";
 import { manualAttendanceSchema } from "@/lib/validations";
 import { parseDateString } from "@/lib/utils";
+import { isLateCheckIn } from "@/lib/attendance-metrics";
+import { resolveStaffShiftContext } from "@/lib/attendance-shift";
+import { getAppTimezone } from "@/lib/app-timezone";
+import { parseDateTimeInTimezone } from "@/lib/timezone-utils";
 import { INACTIVE_STAFF_ATTENDANCE_MESSAGE, getFirstValidationError } from "@/lib/staff-resolve";
 
 export async function POST(request: NextRequest) {
@@ -28,7 +32,21 @@ export async function POST(request: NextRequest) {
   const performedBy = await resolveUserIdForDb(user.userId, user.email);
   const createdBy = performedBy;
 
-  const staffMember = await db.select().from(staff).where(eq(staff.id, staffId)).limit(1);
+  const staffMember = await db
+    .select({
+      id: staff.id,
+      fullName: staff.fullName,
+      status: staff.status,
+      shiftStartTime: staff.shiftStartTime,
+      shiftEndTime: staff.shiftEndTime,
+      legacyShiftStart: shifts.startTime,
+      legacyShiftEnd: shifts.endTime,
+      gracePeriodMinutes: shifts.gracePeriodMinutes,
+    })
+    .from(staff)
+    .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
+    .where(eq(staff.id, staffId))
+    .limit(1);
   if (staffMember.length === 0) {
     return NextResponse.json({ error: "Staff not found" }, { status: 404 });
   }
@@ -37,7 +55,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: INACTIVE_STAFF_ATTENDANCE_MESSAGE }, { status: 403 });
   }
 
-  const timestamp = new Date(`${date}T${time}`);
+  const timeZone = await getAppTimezone();
+  const timestamp = parseDateTimeInTimezone(date, time, timeZone);
 
   const existing = await db
     .select()
@@ -45,15 +64,38 @@ export async function POST(request: NextRequest) {
     .where(and(eq(attendance.staffId, staffId), eq(attendance.date, parseDateString(date))))
     .limit(1);
 
+  const resolveCheckInStatus = async () => {
+    const shiftContext = await resolveStaffShiftContext(staffMember[0]);
+    if (
+      shiftContext.shiftStartTime &&
+      isLateCheckIn(
+        timestamp,
+        shiftContext.shiftStartTime,
+        shiftContext.gracePeriodMinutes,
+        timeZone
+      )
+    ) {
+      return "late" as const;
+    }
+    return "working" as const;
+  };
+
   if (type === "check_in") {
     if (existing.length > 0 && existing[0].checkIn) {
       return NextResponse.json({ error: "Already checked in for this date" }, { status: 400 });
     }
 
+    const checkInStatus = await resolveCheckInStatus();
+
     if (existing.length > 0) {
       await db
         .update(attendance)
-        .set({ checkIn: timestamp, status: "working", manual: true, createdBy: createdBy ?? undefined })
+        .set({
+          checkIn: timestamp,
+          status: checkInStatus,
+          manual: true,
+          createdBy: createdBy ?? undefined,
+        })
         .where(eq(attendance.id, existing[0].id));
 
       await db.insert(attendanceLogs).values({
@@ -69,7 +111,7 @@ export async function POST(request: NextRequest) {
         staffId,
         date: parseDateString(date),
         checkIn: timestamp,
-        status: "working",
+        status: checkInStatus,
         manual: true,
         createdBy: createdBy ?? undefined,
       });

@@ -149,6 +149,9 @@ export function TodaySummarySection({ tabQueryKey = "tab" }: TodaySummarySection
         { label: "Leave", value: summary.leave || 0, tab: "leave" as const },
         { label: "Absent", value: summary.absent, tab: "all" as const },
         { label: "Missing Logout", value: missingCheckout.length, tab: "missing" as const },
+        ...(summary.totalHoursWorked != null && summary.totalHoursWorked > 0
+          ? [{ label: "Hours Worked", value: `${summary.totalHoursWorked.toFixed(1)}h`, tab: "all" as const }]
+          : []),
       ]
     : [];
 
