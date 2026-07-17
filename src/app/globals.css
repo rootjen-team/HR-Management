@@ -137,4 +137,17 @@
   .splash-text-enter {
     animation: splash-rise 0.6s ease-out 0.2s both;
   }
+
+  .qr-scanner-root video {
+    width: 100% !important;
+    height: auto !important;
+    display: block;
+    object-fit: cover;
+    border-radius: 0.5rem;
+  }
+
+  .qr-scanner-root {
+    position: relative;
+    z-index: 1;
+  }
 }

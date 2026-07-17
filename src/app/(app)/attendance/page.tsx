@@ -1,21 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Html5Qrcode } from "html5-qrcode";
-import { LogIn, LogOut, Camera, CameraOff } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
+import { LogIn, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ScanAlertDialog } from "@/components/attendance/scan-alert-dialog";
+import { QrScannerView } from "@/components/attendance/qr-scanner-view";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
 export default function AttendancePage() {
   const [scanType, setScanType] = useState<"check_in" | "check_out">(
     "check_in",
   );
-  const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
   const [alertTitle, setAlertTitle] = useState("");
@@ -29,8 +28,6 @@ export default function AttendancePage() {
     staffName?: string;
     time?: string;
   } | null>(null);
-
-  const scannerRef = useRef<Html5Qrcode | null>(null);
 
   const processingRef = useRef(false);
   const lastScanRef = useRef<{ id: string; at: number } | null>(null);
@@ -54,42 +51,7 @@ export default function AttendancePage() {
     lastScanRef.current = null;
   };
 
-  const startScanner = async () => {
-    try {
-      const scanner = new Html5Qrcode("qr-reader");
-      scannerRef.current = scanner;
-
-      await scanner.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        async (decodedText) => {
-          await handleScan(decodedText);
-        },
-        () => {},
-      );
-      setScanning(true);
-    } catch {
-      toast({
-        title: "Camera Error",
-        description:
-          "Could not access camera. Please allow camera permissions.",
-
-        variant: "destructive",
-      });
-    }
-  };
-
-  const stopScanner = async () => {
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.stop();
-        scannerRef.current = null;
-      } catch {}
-      setScanning(false);
-    }
-  };
-
-  const handleScan = async (staffId: string) => {
+  const handleScan = useCallback(async (staffId: string) => {
     if (processingRef.current || pausedRef.current) return;
 
     const now = Date.now();
@@ -147,13 +109,7 @@ export default function AttendancePage() {
       processingRef.current = false;
       setProcessing(false);
     }
-  };
-
-  useEffect(() => {
-    return () => {
-      stopScanner();
-    };
-  }, []);
+  }, [scanType]);
 
   return (
     <div className="space-y-6 max-w-2xl mx-auto">
@@ -195,34 +151,11 @@ export default function AttendancePage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div
-            id="qr-reader"
-            className="w-full rounded-lg overflow-hidden relative"
-          >
-            {processing && (
-              <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/70">
-                <LoadingSpinner useLogo label="Processing scan..." />
-              </div>
-            )}
-          </div>
-
-          <div className="flex gap-4">
-            {!scanning ? (
-              <Button onClick={startScanner} className="flex-1">
-                <Camera className="h-4 w-4 mr-2" />
-                Start Scanner
-              </Button>
-            ) : (
-              <Button
-                onClick={stopScanner}
-                variant="destructive"
-                className="flex-1"
-              >
-                <CameraOff className="h-4 w-4 mr-2" />
-                Stop Scanner
-              </Button>
-            )}
-          </div>
+          <QrScannerView
+            onScan={handleScan}
+            processing={processing}
+            disabled={alertOpen}
+          />
 
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
