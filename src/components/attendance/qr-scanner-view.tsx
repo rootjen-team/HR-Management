@@ -16,7 +16,12 @@ import { toast } from "@/hooks/use-toast";
 interface QrScannerViewProps {
   onScan: (
     decodedText: string,
-  ) => "success" | "failed" | "ignored" | Promise<"success" | "failed" | "ignored">;
+  ) =>
+    | "success"
+    | "failed"
+    | "ignored"
+    | "pending"
+    | Promise<"success" | "failed" | "ignored" | "pending">;
   processing?: boolean;
   disabled?: boolean;
 }
@@ -99,7 +104,7 @@ export function QrScannerView({
 
           try {
             const outcome = await onScanRef.current(decodedText);
-            if (outcome === "success" || outcome === "failed") {
+            if (outcome === "success" || outcome === "failed" || outcome === "pending") {
               await stopScanner();
             } else if (scannerRef.current?.isScanning) {
               scannerRef.current.resume();

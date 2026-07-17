@@ -1,27 +1,31 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { LogIn, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ScanAlertDialog } from "@/components/attendance/scan-alert-dialog";
+import {
+  ScanConfirmDialog,
+  type ScanAction,
+  type ScanConfirmStaff,
+} from "@/components/attendance/scan-confirm-dialog";
 import { QrScannerView } from "@/components/attendance/qr-scanner-view";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
+type ScanOutcome = "success" | "failed" | "ignored" | "pending";
+
 export default function AttendancePage() {
-  const [scanType, setScanType] = useState<"check_in" | "check_out">(
-    "check_in",
-  );
   const [processing, setProcessing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmStaff, setConfirmStaff] = useState<ScanConfirmStaff | null>(null);
+  const [selectedType, setSelectedType] = useState<ScanAction>("check_in");
   const [alertOpen, setAlertOpen] = useState(false);
   const [alertTitle, setAlertTitle] = useState("");
   const [alertMessage, setAlertMessage] = useState("");
-  const [alertVariant, setAlertVariant] = useState<"success" | "error">(
-    "error",
-  );
+  const [alertVariant, setAlertVariant] = useState<"success" | "error">("error");
   const [lastResult, setLastResult] = useState<{
     success: boolean;
     message: string;
@@ -50,113 +54,173 @@ export default function AttendancePage() {
     pausedRef.current = false;
   };
 
-  const handleScan = useCallback(async (staffId: string): Promise<"success" | "failed" | "ignored"> => {
-    if (processingRef.current || pausedRef.current) return "ignored";
+  const closeConfirm = () => {
+    setConfirmOpen(false);
+    setConfirmStaff(null);
+    pausedRef.current = false;
+    lastScanRef.current = null;
+  };
 
-    const now = Date.now();
-    if (
-      lastScanRef.current &&
-      lastScanRef.current.id === staffId &&
-      now - lastScanRef.current.at < 5000
-    ) {
-      return "ignored";
-    }
+  const submitAttendance = useCallback(
+    async (staffId: string, type: ScanAction): Promise<ScanOutcome> => {
+      try {
+        const res = await fetch("/api/attendance/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ staffId, type }),
+        });
 
-    processingRef.current = true;
-    setProcessing(true);
-    lastScanRef.current = { id: staffId, at: now };
+        let result: {
+          message?: string;
+          error?: string;
+          staffName?: string;
+          time?: string;
+        } = {};
+        const text = await res.text();
+        try {
+          result = text ? JSON.parse(text) : {};
+        } catch {
+          result = { error: "Server error - please try again" };
+        }
 
+        const message = res.ok
+          ? result.message || "Success"
+          : result.error || "Scan failed";
+
+        setLastResult({
+          success: res.ok,
+          message,
+          staffName: result.staffName,
+          time: result.time,
+        });
+
+        if (res.ok) {
+          toast({ title: "Success", description: message });
+          return "success";
+        }
+
+        showAlert("Scan Failed", message, "error");
+        return "failed";
+      } catch {
+        showAlert("Error", "Failed to process scan. Please try again.", "error");
+        return "failed";
+      }
+    },
+    [],
+  );
+
+  const openStaffConfirm = useCallback(async (staffId: string): Promise<ScanOutcome> => {
     try {
-      const res = await fetch("/api/attendance/scan", {
+      const res = await fetch("/api/attendance/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ staffId, type: scanType }),
+        body: JSON.stringify({ staffId }),
       });
 
-      let result: {
-        message?: string;
-        error?: string;
-        staffName?: string;
-        time?: string;
-      } = {};
+      let result: (ScanConfirmStaff & { error?: string }) | { error: string } = {
+        error: "Staff lookup failed",
+      };
       const text = await res.text();
       try {
-        result = text ? JSON.parse(text) : {};
+        result = text ? JSON.parse(text) : { error: "Staff lookup failed" };
       } catch {
         result = { error: "Server error - please try again" };
       }
 
-      const message = res.ok
-        ? result.message || "Success"
-        : result.error || "Scan failed";
-
-      setLastResult({
-        success: res.ok,
-        message,
-        staffName: result.staffName,
-        time: result.time,
-      });
-
-      if (res.ok) {
-        toast({ title: "Success", description: message });
-        return "success";
+      if (!res.ok) {
+        const message =
+          "error" in result && result.error
+            ? result.error
+            : "Staff lookup failed";
+        showAlert("Scan Failed", message, "error");
+        return "failed";
       }
 
-      showAlert("Scan Failed", message, "error");
-      return "failed";
+      const staff = result as ScanConfirmStaff;
+      setConfirmStaff(staff);
+      setSelectedType(staff.suggestedType);
+      setConfirmOpen(true);
+      pausedRef.current = true;
+      return "pending";
     } catch {
-      showAlert("Error", "Failed to process scan. Please try again.", "error");
+      showAlert("Error", "Failed to look up staff. Please try again.", "error");
       return "failed";
+    }
+  }, []);
+
+  const handleScan = useCallback(
+    async (staffId: string): Promise<ScanOutcome> => {
+      if (processingRef.current || pausedRef.current) return "ignored";
+
+      const now = Date.now();
+      if (
+        lastScanRef.current &&
+        lastScanRef.current.id === staffId &&
+        now - lastScanRef.current.at < 5000
+      ) {
+        return "ignored";
+      }
+
+      processingRef.current = true;
+      setProcessing(true);
+      lastScanRef.current = { id: staffId, at: now };
+
+      try {
+        return await openStaffConfirm(staffId);
+      } finally {
+        processingRef.current = false;
+        setProcessing(false);
+      }
+    },
+    [openStaffConfirm],
+  );
+
+  const handleConfirm = async () => {
+    if (!confirmStaff || confirming) return;
+
+    setConfirming(true);
+    const outcome = await submitAttendance(confirmStaff.staffId, selectedType);
+    setConfirming(false);
+    closeConfirm();
+
+    if (outcome === "failed") {
+      lastScanRef.current = null;
+    }
+  };
+
+  const handleManualSubmit = async (staffId: string) => {
+    if (processingRef.current || pausedRef.current) return;
+
+    processingRef.current = true;
+    setProcessing(true);
+    lastScanRef.current = { id: staffId, at: Date.now() };
+
+    try {
+      await openStaffConfirm(staffId);
     } finally {
       processingRef.current = false;
       setProcessing(false);
     }
-  }, [scanType]);
+  };
 
   return (
     <div className="space-y-6 max-w-2xl mx-auto">
       <div>
         <h1 className="text-3xl font-bold">QR Attendance</h1>
         <p className="text-muted-foreground">
-          Scan staff QR codes for check-in/check-out
+          Scan a staff QR code, then confirm check-in or check-out
         </p>
-      </div>
-
-      <div className="flex gap-4">
-        <Button
-          variant={scanType === "check_in" ? "default" : "outline"}
-          className="flex-1"
-          onClick={() => setScanType("check_in")}
-        >
-          <LogIn className="h-4 w-4 mr-2" />
-          Check In
-        </Button>
-        <Button
-          variant={scanType === "check_out" ? "default" : "outline"}
-          className="flex-1"
-          onClick={() => setScanType("check_out")}
-        >
-          <LogOut className="h-4 w-4 mr-2" />
-          Check Out
-        </Button>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center justify-between">
-            <span>
-              Scanner - {scanType === "check_in" ? "Check In" : "Check Out"}
-            </span>
-            <Badge variant={scanType === "check_in" ? "success" : "warning"}>
-              {scanType === "check_in" ? "Check In Mode" : "Check Out Mode"}
-            </Badge>
-          </CardTitle>
+          <CardTitle>Scanner</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <QrScannerView
             onScan={handleScan}
             processing={processing}
-            disabled={alertOpen}
+            disabled={alertOpen || confirmOpen}
           />
 
           <div className="space-y-2">
@@ -169,7 +233,9 @@ export default function AttendancePage() {
                 const input = (e.target as HTMLFormElement).elements.namedItem(
                   "staffId",
                 ) as HTMLInputElement;
-                if (input.value.trim()) handleScan(input.value.trim());
+                if (input.value.trim()) {
+                  void handleManualSubmit(input.value.trim());
+                }
               }}
               className="flex gap-2"
             >
@@ -178,7 +244,7 @@ export default function AttendancePage() {
                 className="flex h-9 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-sm"
                 placeholder="e.g. DNME002 or staff UUID"
               />
-              <Button type="submit" disabled={processing}>
+              <Button type="submit" disabled={processing || confirmOpen}>
                 {processing ? <LoadingSpinner size="sm" /> : "Submit"}
               </Button>
             </form>
@@ -209,6 +275,16 @@ export default function AttendancePage() {
           </CardContent>
         </Card>
       )}
+
+      <ScanConfirmDialog
+        open={confirmOpen}
+        staff={confirmStaff}
+        selectedType={selectedType}
+        confirming={confirming}
+        onSelectType={setSelectedType}
+        onConfirm={() => void handleConfirm()}
+        onCancel={closeConfirm}
+      />
 
       <ScanAlertDialog
         open={alertOpen}

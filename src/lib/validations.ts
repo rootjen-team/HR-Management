@@ -49,6 +49,10 @@ export const scanAttendanceSchema = z.object({
   type: z.enum(["check_in", "check_out"]),
 });
 
+export const staffLookupSchema = z.object({
+  staffId: z.string().trim().min(1, "Staff UUID or employee number is required"),
+});
+
 export const createUserSchema = z.object({
   email: z.string().email("Invalid email"),
   fullName: z.string().min(1, "Full name is required"),
