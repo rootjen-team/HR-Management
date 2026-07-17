@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Html5Qrcode } from "html5-qrcode";
-import { LogIn, LogOut, Camera, CameraOff } from "lucide-react";
+import { LogIn, LogOut, Camera, CameraOff, ImagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -27,9 +27,15 @@ export default function AttendancePage() {
   } | null>(null);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const processingRef = useRef(false);
   const lastScanRef = useRef<{ id: string; at: number } | null>(null);
   const pausedRef = useRef(false);
+  const scanTypeRef = useRef(scanType);
+
+  useEffect(() => {
+    scanTypeRef.current = scanType;
+  }, [scanType]);
 
   const showAlert = (title: string, message: string, variant: "success" | "error" = "error") => {
     setAlertTitle(title);
@@ -46,8 +52,28 @@ export default function AttendancePage() {
   };
 
   const startScanner = async () => {
+    if (!window.isSecureContext) {
+      toast({
+        title: "Secure connection required",
+        description: "Camera access only works over HTTPS. Use the photo scanner below or open this site securely.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast({
+        title: "Camera unavailable",
+        description: "This browser does not support direct camera scanning. Use the photo scanner below.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    let scanner: Html5Qrcode | null = null;
+
     try {
-      const scanner = new Html5Qrcode("qr-reader");
+      scanner = new Html5Qrcode("qr-reader");
       scannerRef.current = scanner;
 
       await scanner.start(
@@ -59,22 +85,59 @@ export default function AttendancePage() {
         () => {}
       );
       setScanning(true);
-    } catch {
+    } catch (error) {
+      scannerRef.current = null;
+      try {
+        await scanner?.clear();
+      } catch {}
+
+      const message = error instanceof Error ? error.message.toLowerCase() : "";
+      const permissionDenied = message.includes("notallowed") || message.includes("permission");
       toast({
-        title: "Camera Error",
-        description: "Could not access camera. Please allow camera permissions.",
+        title: permissionDenied ? "Camera permission needed" : "Camera unavailable",
+        description: permissionDenied
+          ? "Allow camera access for this site in your browser settings, or use the photo scanner below."
+          : "Could not start the rear camera. Close other camera apps and try again, or use the photo scanner below.",
         variant: "destructive",
       });
     }
   };
 
   const stopScanner = async () => {
-    if (scannerRef.current) {
+    const scanner = scannerRef.current;
+    scannerRef.current = null;
+    if (scanner) {
       try {
-        await scannerRef.current.stop();
-        scannerRef.current = null;
+        await scanner.stop();
       } catch {}
-      setScanning(false);
+      try {
+        await scanner.clear();
+      } catch {}
+    }
+    setScanning(false);
+  };
+
+  const scanPhoto = async (file: File) => {
+    if (processingRef.current || pausedRef.current) return;
+
+    // A page cannot access Chrome's Google Lens, but the native file picker can
+    // open the device camera (or photo library) on both Android and iOS.
+    // Release a live stream first so mobile browsers do not reject the picker.
+    await stopScanner();
+    const scanner = new Html5Qrcode("qr-reader");
+    try {
+      const decodedText = await scanner.scanFile(file, true);
+      await handleScan(decodedText);
+    } catch {
+      toast({
+        title: "QR code not found",
+        description: "Choose a clearer photo that includes one complete QR code.",
+        variant: "destructive",
+      });
+    } finally {
+      try {
+        await scanner.clear();
+      } catch {}
     }
   };
 
@@ -98,7 +161,7 @@ export default function AttendancePage() {
       const res = await fetch("/api/attendance/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ staffId, type: scanType }),
+        body: JSON.stringify({ staffId, type: scanTypeRef.current }),
       });
 
       let result: { message?: string; error?: string; staffName?: string; time?: string } = {};
@@ -194,6 +257,32 @@ export default function AttendancePage() {
               </Button>
             )}
           </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void scanPhoto(file);
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={processing}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <ImagePlus className="h-4 w-4 mr-2" />
+            Scan QR from Camera or Photo
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Works on Android and iPhone even when direct browser camera access is unavailable.
+          </p>
 
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">Or enter Staff UUID or Employee No manually:</p>
