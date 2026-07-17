@@ -31,7 +31,6 @@ export function QrScannerView({
   const onScanRef = useRef(onScan);
 
   const [scanning, setScanning] = useState(false);
-  const [cameraReady, setCameraReady] = useState(isCameraSupported());
 
   useEffect(() => {
     onScanRef.current = onScan;
@@ -63,7 +62,6 @@ export function QrScannerView({
     if (startingRef.current || scannerRef.current?.isScanning) return;
 
     if (!isCameraSupported()) {
-      setCameraReady(false);
       toast({
         title: "Camera Not Supported",
         description:
@@ -120,7 +118,7 @@ export function QrScannerView({
           <button
             type="button"
             onClick={() => void startScanner()}
-            disabled={disabled || processing || !cameraReady}
+            disabled={disabled || processing}
             className="absolute inset-0 z-[2] flex flex-col items-center justify-center gap-3 px-6 text-center disabled:cursor-not-allowed"
           >
             <Camera className="h-10 w-10 text-muted-foreground" />
@@ -141,7 +139,7 @@ export function QrScannerView({
           <Button
             onClick={startScanner}
             className="flex-1"
-            disabled={disabled || processing || !cameraReady}
+            disabled={disabled || processing}
           >
             <Camera className="h-4 w-4 mr-2" />
             Start Scanner
