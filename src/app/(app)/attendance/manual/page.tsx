@@ -20,6 +20,7 @@ import { toast } from "@/hooks/use-toast";
 import { getTodayDate } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { PageHeader } from "@/components/layout/page-header";
+import { usePermissions } from "@/hooks/use-permissions";
 
 interface StaffOption {
   id: string;
@@ -30,6 +31,9 @@ interface StaffOption {
 }
 
 export default function ManualAttendancePage() {
+  const { can, loading: permLoading } = usePermissions();
+  const canCreate = can("attendance_manual:create");
+  const canView = can("attendance_manual:view");
   const [staffList, setStaffList] = useState<StaffOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetchingStaff, setFetchingStaff] = useState(true);
@@ -51,6 +55,7 @@ export default function ManualAttendancePage() {
   });
 
   useEffect(() => {
+    if (!canView) return;
     setFetchingStaff(true);
     fetch("/api/staff?status=active")
       .then((res) => res.json())
@@ -68,9 +73,18 @@ export default function ManualAttendancePage() {
         setStaffError("Failed to load staff list");
       })
       .finally(() => setFetchingStaff(false));
-  }, []);
+  }, [canView]);
 
   const onSubmit = async (data: ManualAttendanceInput) => {
+    if (!canCreate) {
+      toast({
+        title: "Forbidden",
+        description: "You cannot create manual entries",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch("/api/attendance/manual", {
@@ -95,6 +109,27 @@ export default function ManualAttendancePage() {
     }
   };
 
+  if (permLoading) {
+    return (
+      <div className="flex justify-center py-24">
+        <LoadingSpinner useLogo label="Loading..." />
+      </div>
+    );
+  }
+
+  if (!canView) {
+    return (
+      <div className="space-y-4 sm:space-y-6 max-w-xl">
+        <PageHeader title="Manual Attendance" description="Record manual check-in/check-out entries" />
+        <Card>
+          <CardContent className="py-12 text-center text-muted-foreground">
+            You do not have permission to access manual attendance entry.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 sm:space-y-6 max-w-xl">
       <PageHeader
@@ -105,6 +140,9 @@ export default function ManualAttendancePage() {
       <Card>
         <CardHeader>
           <CardTitle>Manual Entry</CardTitle>
+          {!canCreate && (
+            <p className="text-sm text-muted-foreground">View only — you cannot submit entries</p>
+          )}
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -118,7 +156,11 @@ export default function ManualAttendancePage() {
               ) : staffError ? (
                 <p className="text-sm text-destructive">{staffError}</p>
               ) : (
-                <Select onValueChange={(v) => setValue("staffId", v)} value={watch("staffId")}>
+                <Select
+                  onValueChange={(v) => setValue("staffId", v)}
+                  value={watch("staffId")}
+                  disabled={!canCreate}
+                >
                   <SelectTrigger>
                     <SelectValue placeholder="Select staff" />
                   </SelectTrigger>
@@ -138,19 +180,23 @@ export default function ManualAttendancePage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="date">Date</Label>
-                <Input id="date" type="date" {...register("date")} />
+                <Input id="date" type="date" {...register("date")} disabled={!canCreate} />
                 {errors.date && <p className="text-sm text-destructive">{errors.date.message}</p>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="time">Time</Label>
-                <Input id="time" type="time" {...register("time")} />
+                <Input id="time" type="time" {...register("time")} disabled={!canCreate} />
                 {errors.time && <p className="text-sm text-destructive">{errors.time.message}</p>}
               </div>
             </div>
 
             <div className="space-y-2">
               <Label>Type</Label>
-              <Select onValueChange={(v) => setValue("type", v as "check_in" | "check_out")} value={watch("type")}>
+              <Select
+                onValueChange={(v) => setValue("type", v as "check_in" | "check_out")}
+                value={watch("type")}
+                disabled={!canCreate}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -163,13 +209,20 @@ export default function ManualAttendancePage() {
 
             <div className="space-y-2">
               <Label htmlFor="reason">Reason</Label>
-              <Textarea id="reason" {...register("reason")} placeholder="Reason for manual entry" />
+              <Textarea
+                id="reason"
+                {...register("reason")}
+                placeholder="Reason for manual entry"
+                disabled={!canCreate}
+              />
               {errors.reason && <p className="text-sm text-destructive">{errors.reason.message}</p>}
             </div>
 
-            <Button type="submit" disabled={loading}>
-              {loading ? "Saving..." : "Save Entry"}
-            </Button>
+            {canCreate && (
+              <Button type="submit" disabled={loading}>
+                {loading ? "Saving..." : "Save Entry"}
+              </Button>
+            )}
           </form>
         </CardContent>
       </Card>

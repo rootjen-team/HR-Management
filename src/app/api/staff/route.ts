@@ -4,7 +4,7 @@ import { generateStaffQr } from "@/lib/staff-qr";
 import { eq, like, or, and, desc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { staff, sections, shifts } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
+import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission, createAuditLog } from "@/lib/api-utils";
 import { staffSchema } from "@/lib/validations";
 import { generateEmployeeNo, buildFullName } from "@/lib/employee-no";
 import { formatShiftInterval, normalizeTimeToDb } from "@/lib/time-utils";
@@ -29,7 +29,14 @@ function resolveShiftLabel(
 export async function GET(request: NextRequest) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "staff:view")) {
+    if (
+      !requireAuth(user) ||
+      !requireAnyPermission(user, [
+        "staff:view",
+        "attendance_reports:view",
+        "attendance_manual:view",
+      ])
+    ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

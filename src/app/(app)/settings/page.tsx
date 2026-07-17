@@ -22,6 +22,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { DatabaseMaintenance } from "@/components/settings/database-maintenance";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PageHeader } from "@/components/layout/page-header";
+import { ROLES } from "@/lib/permissions";
 
 interface Section {
   id: number;
@@ -31,7 +32,9 @@ interface Section {
 }
 
 export default function SettingsPage() {
-  const { can } = usePermissions();
+  const { can, role } = usePermissions();
+  const isSuperAdmin = role === ROLES.SUPER_ADMIN;
+  const canViewSections = can("sections:view") || can("settings:view");
   const [sections, setSections] = useState<Section[]>([]);
   const [newSectionName, setNewSectionName] = useState("");
   const [loading, setLoading] = useState(false);
@@ -139,9 +142,11 @@ export default function SettingsPage() {
             <TabsTrigger value="sections" className="flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm">
               Sections
             </TabsTrigger>
-            <TabsTrigger value="database" className="flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm">
-              Database
-            </TabsTrigger>
+            {isSuperAdmin && (
+              <TabsTrigger value="database" className="flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm">
+                Database
+              </TabsTrigger>
+            )}
           </TabsList>
         </div>
 
@@ -218,6 +223,7 @@ export default function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="sections">
+          {canViewSections ? (
           <Card>
             <CardHeader>
               <CardTitle>Section Management</CardTitle>
@@ -250,11 +256,20 @@ export default function SettingsPage() {
               </div>
             </CardContent>
           </Card>
+          ) : (
+            <Card>
+              <CardContent className="py-10 text-center text-muted-foreground">
+                You do not have permission to manage sections.
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
 
+        {isSuperAdmin && (
         <TabsContent value="database">
           <DatabaseMaintenance />
         </TabsContent>
+        )}
       </Tabs>
     </div>
   );

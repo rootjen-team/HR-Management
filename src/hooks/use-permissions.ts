@@ -49,5 +49,13 @@ export function usePermissions() {
     [state.role, state.permissions]
   );
 
-  return { ...state, can, refresh: fetchPermissions };
+  const canAny = useCallback(
+    (permissions: string[]) => {
+      if (!state.role) return false;
+      return permissions.some((p) => hasPermission(state.role!, p, state.permissions));
+    },
+    [state.role, state.permissions]
+  );
+
+  return { ...state, can, canAny, refresh: fetchPermissions };
 }

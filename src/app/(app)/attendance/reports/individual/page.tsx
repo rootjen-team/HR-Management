@@ -42,7 +42,8 @@ interface StaffInfo {
 }
 
 export default function IndividualSummaryPage() {
-  const { can } = usePermissions();
+  const { can, loading: permLoading } = usePermissions();
+  const canView = can("attendance_reports:view");
 
   const [rangeFilter, setRangeFilter] = useState<RangeFilter>("week");
   const [customStartDate, setCustomStartDate] = useState("");
@@ -164,6 +165,27 @@ export default function IndividualSummaryPage() {
     rangeFilter === "custom" && customSearched && records.length === 0 && !loading;
   const showCustomPrompt =
     rangeFilter === "custom" && !customSearched && !loading;
+
+  if (permLoading) {
+    return (
+      <div className="flex justify-center py-24">
+        <LoadingSpinner useLogo label="Loading..." />
+      </div>
+    );
+  }
+
+  if (!canView) {
+    return (
+      <div className="space-y-4 sm:space-y-6">
+        <PageHeader title="Individual Summary" description="Detailed attendance summary" />
+        <Card>
+          <CardContent className="py-12 text-center text-muted-foreground">
+            You do not have permission to view individual attendance summaries.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 sm:space-y-6">

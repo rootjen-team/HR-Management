@@ -107,6 +107,7 @@ const ROUTE_PERMISSION_MAP: Array<[string, string]> = [
   ["/staff/new", "staff:create"],
   ["/attendance/manual", "attendance_manual:view"],
   ["/attendance/activity", "dashboard:view"],
+  ["/attendance/reports/today", "attendance_reports:view"],
   ["/attendance/reports/all", "attendance_reports:view"],
   ["/attendance/reports/individual", "attendance_reports:view"],
   ["/attendance/reports", "attendance_reports:view"],
@@ -116,6 +117,17 @@ const ROUTE_PERMISSION_MAP: Array<[string, string]> = [
   ["/dashboard", "dashboard:view"],
   ["/attendance", "attendance_scan:view"],
   ["/staff", "staff:view"],
+];
+
+/** App areas that must match ROUTE_PERMISSION_MAP — unknown subpaths are denied */
+const PROTECTED_APP_PREFIXES = [
+  "/dashboard",
+  "/staff",
+  "/users",
+  "/attendance",
+  "/settings",
+  "/audit",
+  "/permissions",
 ];
 
 function matchStaffEditRoute(pathname: string): string | null {
@@ -166,6 +178,14 @@ export function canAccessRoute(
     if (pathname === route || pathname.startsWith(route + "/")) {
       return hasPermission(role, permission, userPermissions);
     }
+  }
+
+  if (
+    PROTECTED_APP_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(prefix + "/")
+    )
+  ) {
+    return false;
   }
 
   return true;

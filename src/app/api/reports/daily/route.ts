@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and, sql, inArray, desc, like } from "drizzle-orm";
+import { eq, and, sql, inArray, desc, like, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { staff, attendance, sections, attendanceLogs, users } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission } from "@/lib/api-utils";
+import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission, createAuditLog } from "@/lib/api-utils";
 import { getTodayDate, parseDateString } from "@/lib/utils";
+import { getThisMonthRange } from "@/lib/date-ranges";
 
 function parseLeaveReason(reason: string | null | undefined): string {
   if (!reason) return "No reason recorded";
@@ -85,11 +86,40 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const { startDate: monthStart, endDate: monthEnd } = getThisMonthRange();
+    const monthSummaryRows = await db
+      .select({
+        status: attendance.status,
+        count: sql<number>`count(*)`,
+      })
+      .from(attendance)
+      .where(
+        and(
+          gte(attendance.date, parseDateString(monthStart)),
+          lte(attendance.date, parseDateString(monthEnd))
+        )
+      )
+      .groupBy(attendance.status);
+
+    const monthSummary: Record<string, number> = {
+      present: 0,
+      late: 0,
+      working: 0,
+      checked_out: 0,
+      leave: 0,
+      total: 0,
+    };
+    monthSummaryRows.forEach((row) => {
+      monthSummary[row.status] = Number(row.count);
+      monthSummary.total += Number(row.count);
+    });
+
     return NextResponse.json({
       totalStaff: totalActive,
       ...statusCounts,
       checkedIn: statusCounts.working + statusCounts.late,
       weeklyTrend,
+      monthSummary,
     });
   }
 

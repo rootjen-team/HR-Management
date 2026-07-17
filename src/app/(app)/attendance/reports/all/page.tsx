@@ -37,7 +37,8 @@ interface StaffOption {
 }
 
 export default function AllReportsPage() {
-  const { can } = usePermissions();
+  const { can, loading: permLoading } = usePermissions();
+  const canView = can("attendance_reports:view");
 
   const [rangeFilter, setRangeFilter] = useState<RangeFilter>("week");
   const [customStartDate, setCustomStartDate] = useState("");
@@ -160,6 +161,27 @@ export default function AllReportsPage() {
   };
 
   const selectedStaff = staffList.find((s) => s.id === selectedStaffId);
+
+  if (permLoading) {
+    return (
+      <div className="flex justify-center py-24">
+        <LoadingSpinner useLogo label="Loading..." />
+      </div>
+    );
+  }
+
+  if (!canView) {
+    return (
+      <div className="space-y-4 sm:space-y-6">
+        <PageHeader title="All Reports" description="Filter and export attendance records" />
+        <Card>
+          <CardContent className="py-12 text-center text-muted-foreground">
+            You do not have permission to view attendance reports.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const renderResults = () => {
     if (isGroupedView) {

@@ -9,6 +9,7 @@ import {
   User,
   BarChart3,
   Users,
+  UserCog,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,50 +20,56 @@ const QUICK_LINKS = [
     href: "/attendance",
     label: "Scan QR",
     icon: QrCode,
-    permission: "attendance_scan:view",
+    permissions: ["attendance_scan:view"],
   },
   {
     href: "/staff/new",
     label: "Add Staff",
     icon: UserPlus,
-    permission: "staff:create",
+    permissions: ["staff:create"],
   },
   {
     href: "/staff",
     label: "View Staff",
     icon: Users,
-    permission: "staff:view",
+    permissions: ["staff:view"],
+  },
+  {
+    href: "/users",
+    label: "Manage Users",
+    icon: UserCog,
+    permissions: ["users:view"],
   },
   {
     href: "/attendance/reports/all",
     label: "All Reports",
     icon: FileBarChart2,
-    permission: "attendance_reports:view",
+    permissions: ["attendance_reports:view"],
   },
   {
     href: "/attendance/reports/individual",
     label: "Individual Summary",
     icon: User,
-    permission: "attendance_reports:view",
+    permissions: ["attendance_reports:view"],
   },
   {
     href: "/attendance/manual",
     label: "Manual Entry",
     icon: ClipboardList,
-    permission: "attendance_manual:view",
+    permissions: ["attendance_manual:view"],
   },
   {
     href: "/attendance/activity",
     label: "Activity Graphs",
     icon: BarChart3,
-    permission: "dashboard:view",
+    permissions: ["dashboard:view"],
   },
 ] as const;
 
 export function DashboardQuickLinks() {
-  const { can } = usePermissions();
+  const { canAny } = usePermissions();
 
-  const links = QUICK_LINKS.filter((link) => can(link.permission));
+  const links = QUICK_LINKS.filter((link) => canAny([...link.permissions]));
 
   if (links.length === 0) return null;
 
