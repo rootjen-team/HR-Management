@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { staff, attendance, sections } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission } from "@/lib/api-utils";
 import { parseDateString } from "@/lib/utils";
+import { validateCustomDateRange } from "@/lib/date-ranges";
 
 interface RangeRecord {
   id: number;
@@ -96,11 +97,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "startDate and endDate are required" }, { status: 400 });
   }
 
-  if (startDate > endDate) {
-    return NextResponse.json(
-      { error: "startDate must be before or equal to endDate" },
-      { status: 400 }
-    );
+  const dateValidation = validateCustomDateRange(startDate, endDate);
+  if (!dateValidation.valid) {
+    return NextResponse.json({ error: dateValidation.error }, { status: 400 });
   }
 
   const conditions = [
@@ -146,6 +145,11 @@ export async function GET(request: NextRequest) {
       startDate,
       endDate,
       groups,
+      count: groups.length,
+      message:
+        groups.length === 0
+          ? "No attendance records found for the selected date range"
+          : undefined,
     });
   }
 
@@ -174,6 +178,11 @@ export async function GET(request: NextRequest) {
       staff: staffInfo,
       records: serialized,
       stats,
+      count: serialized.length,
+      message:
+        serialized.length === 0
+          ? "No attendance records found for this staff in the selected date range"
+          : undefined,
     });
   }
 
@@ -181,5 +190,10 @@ export async function GET(request: NextRequest) {
     startDate,
     endDate,
     records: serialized,
+    count: serialized.length,
+    message:
+      serialized.length === 0
+        ? "No attendance records found for the selected date range"
+        : undefined,
   });
 }

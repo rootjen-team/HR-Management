@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Download, Filter, User } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
@@ -14,8 +13,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DateRangeInputs } from "@/components/attendance/date-range-inputs";
 import { formatDate } from "@/lib/utils";
-import { getThisWeekRange, getThisMonthRange } from "@/lib/date-ranges";
+import { getThisWeekRange, getThisMonthRange, validateCustomDateRange } from "@/lib/date-ranges";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { toast } from "@/hooks/use-toast";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -58,6 +58,8 @@ export default function IndividualSummaryPage() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [stats, setStats] = useState<IndividualStaffStats | null>(null);
   const [loading, setLoading] = useState(false);
+  const [customSearched, setCustomSearched] = useState(false);
+  const [emptyMessage, setEmptyMessage] = useState<string | null>(null);
 
   const canExport = can("attendance_reports:export");
 
@@ -72,27 +74,68 @@ export default function IndividualSummaryPage() {
       .finally(() => setFetchingStaff(false));
   }, []);
 
-  const fetchIndividualData = async (startDate: string, endDate: string, staffId: string) => {
-    setLoading(true);
-    try {
-      const res = await fetch(
-        `/api/reports/range?startDate=${startDate}&endDate=${endDate}&staffId=${staffId}`
-      );
-      const data = await res.json();
-      if (!res.ok) {
-        toast({ title: "Failed", description: data.error, variant: "destructive" });
-        return;
+  const fetchIndividualData = useCallback(
+    async (startDate: string, endDate: string, staffId: string, fromCustom = false) => {
+      setLoading(true);
+      setEmptyMessage(null);
+      try {
+        const res = await fetch(
+          `/api/reports/range?startDate=${startDate}&endDate=${endDate}&staffId=${staffId}`
+        );
+        const data = await res.json();
+        if (!res.ok) {
+          toast({ title: "Failed", description: data.error, variant: "destructive" });
+          return;
+        }
+        setStaffInfo(data.staff || null);
+        setRecords(data.records || []);
+        setStats(data.stats || null);
+        setAppliedRange({ startDate, endDate });
+        if (fromCustom) setCustomSearched(true);
+        if ((data.records || []).length === 0) {
+          setEmptyMessage(
+            data.message ||
+              "No attendance records found for this staff in the selected date range"
+          );
+        }
+      } finally {
+        setLoading(false);
       }
-      setStaffInfo(data.staff || null);
-      setRecords(data.records || []);
-      setStats(data.stats || null);
-      setAppliedRange({ startDate, endDate });
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    []
+  );
 
-  const loadReport = (startDate: string, endDate: string) => {
+  useEffect(() => {
+    if (!selectedStaffId) {
+      setStaffInfo(null);
+      setRecords([]);
+      setStats(null);
+      setAppliedRange(null);
+      setCustomSearched(false);
+      setEmptyMessage(null);
+      return;
+    }
+    if (rangeFilter === "custom") {
+      setRecords([]);
+      setStats(null);
+      setAppliedRange(null);
+      setStaffInfo(null);
+      setCustomSearched(false);
+      setEmptyMessage(null);
+      return;
+    }
+    const range = rangeFilter === "week" ? getThisWeekRange() : getThisMonthRange();
+    fetchIndividualData(range.startDate, range.endDate, selectedStaffId);
+  }, [rangeFilter, selectedStaffId, fetchIndividualData]);
+
+  const applyCustomRange = (e?: React.MouseEvent | React.FormEvent) => {
+    e?.preventDefault();
+
+    const validation = validateCustomDateRange(customStartDate, customEndDate);
+    if (!validation.valid) {
+      toast({ title: "Invalid dates", description: validation.error, variant: "destructive" });
+      return;
+    }
     if (!selectedStaffId) {
       toast({
         title: "Select staff",
@@ -101,47 +144,7 @@ export default function IndividualSummaryPage() {
       });
       return;
     }
-    fetchIndividualData(startDate, endDate, selectedStaffId);
-  };
-
-  useEffect(() => {
-    if (!selectedStaffId) {
-      setStaffInfo(null);
-      setRecords([]);
-      setStats(null);
-      setAppliedRange(null);
-      return;
-    }
-    if (rangeFilter === "custom") {
-      setRecords([]);
-      setStats(null);
-      setAppliedRange(null);
-      setStaffInfo(null);
-      return;
-    }
-    const range = rangeFilter === "week" ? getThisWeekRange() : getThisMonthRange();
-    fetchIndividualData(range.startDate, range.endDate, selectedStaffId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rangeFilter, selectedStaffId]);
-
-  const applyCustomRange = () => {
-    if (!customStartDate || !customEndDate) {
-      toast({
-        title: "Select dates",
-        description: "Please select both start and end dates",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (customStartDate > customEndDate) {
-      toast({
-        title: "Invalid range",
-        description: "Start date must be before or equal to end date",
-        variant: "destructive",
-      });
-      return;
-    }
-    loadReport(customStartDate, customEndDate);
+    fetchIndividualData(customStartDate, customEndDate, selectedStaffId, true);
   };
 
   const selectedStaff = staffList.find((s) => s.id === selectedStaffId);
@@ -156,6 +159,11 @@ export default function IndividualSummaryPage() {
         { label: "Leave", value: stats.leave },
       ]
     : [];
+
+  const showEmptyCustom =
+    rangeFilter === "custom" && customSearched && records.length === 0 && !loading;
+  const showCustomPrompt =
+    rangeFilter === "custom" && !customSearched && !loading;
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -187,6 +195,7 @@ export default function IndividualSummaryPage() {
 
           <div className="flex flex-wrap gap-2">
             <Button
+              type="button"
               variant={rangeFilter === "week" ? "default" : "outline"}
               size="sm"
               onClick={() => setRangeFilter("week")}
@@ -195,6 +204,7 @@ export default function IndividualSummaryPage() {
               This Week
             </Button>
             <Button
+              type="button"
               variant={rangeFilter === "month" ? "default" : "outline"}
               size="sm"
               onClick={() => setRangeFilter("month")}
@@ -203,6 +213,7 @@ export default function IndividualSummaryPage() {
               This Month
             </Button>
             <Button
+              type="button"
               variant={rangeFilter === "custom" ? "default" : "outline"}
               size="sm"
               onClick={() => setRangeFilter("custom")}
@@ -213,32 +224,32 @@ export default function IndividualSummaryPage() {
           </div>
 
           {rangeFilter === "custom" && (
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-              <div className="space-y-1.5 flex-1 min-w-[140px]">
-                <Label htmlFor="indStartDate">From</Label>
-                <Input
-                  id="indStartDate"
-                  type="date"
-                  value={customStartDate}
-                  onChange={(e) => setCustomStartDate(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5 flex-1 min-w-[140px]">
-                <Label htmlFor="indEndDate">To</Label>
-                <Input
-                  id="indEndDate"
-                  type="date"
-                  value={customEndDate}
-                  onChange={(e) => setCustomEndDate(e.target.value)}
-                />
-              </div>
+            <div
+              className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  applyCustomRange();
+                }
+              }}
+            >
+              <DateRangeInputs
+                startId="indStartDate"
+                endId="indEndDate"
+                startDate={customStartDate}
+                endDate={customEndDate}
+                onStartChange={setCustomStartDate}
+                onEndChange={setCustomEndDate}
+                disabled={loading}
+              />
               <Button
+                type="button"
                 onClick={applyCustomRange}
-                disabled={!customStartDate || !customEndDate || !selectedStaffId}
+                disabled={!customStartDate || !customEndDate || !selectedStaffId || loading}
                 className="w-full sm:w-auto"
               >
                 <Filter className="h-4 w-4 mr-2" />
-                Filter
+                {loading ? "Filtering..." : "Filter"}
               </Button>
             </div>
           )}
@@ -246,6 +257,11 @@ export default function IndividualSummaryPage() {
           {appliedRange && rangeFilter !== "custom" && (
             <p className="text-sm text-muted-foreground">
               Showing: {formatDate(appliedRange.startDate)} — {formatDate(appliedRange.endDate)}
+            </p>
+          )}
+          {rangeFilter === "custom" && customSearched && appliedRange && (
+            <p className="text-sm text-muted-foreground">
+              Applied: {formatDate(appliedRange.startDate)} — {formatDate(appliedRange.endDate)}
             </p>
           )}
         </CardContent>
@@ -257,11 +273,7 @@ export default function IndividualSummaryPage() {
             Select a staff member to view their individual summary
           </CardContent>
         </Card>
-      ) : loading ? (
-        <div className="flex justify-center py-12">
-          <LoadingSpinner useLogo label="Loading summary..." />
-        </div>
-      ) : selectedStaff ? (
+      ) : (
         <>
           <Card>
             <CardContent className="p-4 sm:p-6">
@@ -271,10 +283,10 @@ export default function IndividualSummaryPage() {
                 </div>
                 <div>
                   <h2 className="text-xl font-semibold">
-                    {staffInfo?.fullName ?? selectedStaff.fullName}
+                    {staffInfo?.fullName ?? selectedStaff?.fullName}
                   </h2>
                   <p className="text-sm text-muted-foreground">
-                    {staffInfo?.employeeNo ?? selectedStaff.employeeNo}
+                    {staffInfo?.employeeNo ?? selectedStaff?.employeeNo}
                     {staffInfo?.sectionName ? ` · ${staffInfo.sectionName}` : ""}
                   </p>
                   {appliedRange && (
@@ -282,56 +294,75 @@ export default function IndividualSummaryPage() {
                       {formatDate(appliedRange.startDate)} — {formatDate(appliedRange.endDate)}
                     </p>
                   )}
+                  {loading && (
+                    <p className="text-sm text-muted-foreground mt-1">Updating results...</p>
+                  )}
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          {statCards.length > 0 && (
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-6">
-              {statCards.map((s) => (
-                <Card key={s.label}>
-                  <CardContent className="p-3 sm:pt-4">
-                    <p className="text-xs text-muted-foreground sm:text-sm">{s.label}</p>
-                    <p className="text-lg font-bold sm:text-2xl">{s.value}</p>
-                  </CardContent>
-                </Card>
-              ))}
+          {loading && records.length === 0 && rangeFilter !== "custom" ? (
+            <div className="flex justify-center py-12">
+              <LoadingSpinner useLogo label="Loading summary..." />
             </div>
-          )}
+          ) : (
+            <>
+              {statCards.length > 0 && (
+                <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-6">
+                  {statCards.map((s) => (
+                    <Card key={s.label}>
+                      <CardContent className="p-3 sm:pt-4">
+                        <p className="text-xs text-muted-foreground sm:text-sm">{s.label}</p>
+                        <p className="text-lg font-bold sm:text-2xl">{s.value}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
 
-          <Card>
-            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle>Daily Breakdown</CardTitle>
-              {canExport && records.length > 0 && appliedRange && (
-                <Button
-                  variant="outline"
-                  className="w-full sm:w-auto"
-                  onClick={() =>
-                    exportCSV(
-                      records,
-                      `individual-${selectedStaff.employeeNo}-${appliedRange.startDate}-to-${appliedRange.endDate}.csv`,
-                      { includeDate: true }
-                    )
-                  }
-                >
-                  <Download className="h-4 w-4 mr-2" />
-                  Export CSV
-                </Button>
-              )}
-            </CardHeader>
-            <CardContent>
-              {rangeFilter === "custom" && records.length === 0 ? (
-                <p className="py-12 text-center text-muted-foreground">
-                  Select dates and click Filter to view records
-                </p>
-              ) : (
-                <StaffDayRecordsTable records={records} />
-              )}
-            </CardContent>
-          </Card>
+              <Card>
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <CardTitle>Daily Breakdown</CardTitle>
+                  {canExport && records.length > 0 && appliedRange && selectedStaff && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full sm:w-auto"
+                      onClick={() =>
+                        exportCSV(
+                          records,
+                          `individual-${selectedStaff.employeeNo}-${appliedRange.startDate}-to-${appliedRange.endDate}.csv`,
+                          { includeDate: true }
+                        )
+                      }
+                    >
+                      <Download className="h-4 w-4 mr-2" />
+                      Export CSV
+                    </Button>
+                  )}
+                </CardHeader>
+                <CardContent>
+                  {showCustomPrompt ? (
+                    <p className="py-12 text-center text-muted-foreground">
+                      Select dates and click Filter to view records
+                    </p>
+                  ) : showEmptyCustom ? (
+                    <p className="py-12 text-center text-muted-foreground">
+                      {emptyMessage ||
+                        `No attendance records found between ${formatDate(appliedRange!.startDate)} and ${formatDate(appliedRange!.endDate)}`}
+                    </p>
+                  ) : (
+                    <div className={loading ? "opacity-60 pointer-events-none" : undefined}>
+                      <StaffDayRecordsTable records={records} />
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          )}
         </>
-      ) : null}
+      )}
     </div>
   );
 }

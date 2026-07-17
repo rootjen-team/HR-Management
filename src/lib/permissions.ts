@@ -106,7 +106,7 @@ const ROUTE_PERMISSION_MAP: Array<[string, string]> = [
   ["/permissions", "__super_admin_only__"],
   ["/staff/new", "staff:create"],
   ["/attendance/manual", "attendance_manual:view"],
-  ["/attendance/reports/today", "attendance_reports:view"],
+  ["/attendance/activity", "dashboard:view"],
   ["/attendance/reports/all", "attendance_reports:view"],
   ["/attendance/reports/individual", "attendance_reports:view"],
   ["/attendance/reports", "attendance_reports:view"],
@@ -184,7 +184,7 @@ export function getNavItems(): Array<{ href: string; label: string; permission: 
     { href: "/staff", label: "Staff", permission: "staff:view" },
     { href: "/attendance", label: "QR Scan", permission: "attendance_scan:view" },
     { href: "/attendance/manual", label: "Manual Entry", permission: "attendance_manual:view" },
-    { href: "/attendance/reports/today", label: "Today Report", permission: "attendance_reports:view" },
+    { href: "/attendance/activity", label: "Attendance Activity", permission: "dashboard:view" },
     { href: "/attendance/reports/all", label: "All Reports", permission: "attendance_reports:view" },
     {
       href: "/attendance/reports/individual",

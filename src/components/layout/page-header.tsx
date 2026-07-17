@@ -12,7 +12,7 @@ const ROOT_PAGES = new Set([
   "/staff",
   "/users",
   "/attendance",
-  "/attendance/reports/today",
+  "/attendance/activity",
   "/attendance/reports/all",
   "/attendance/reports/individual",
   "/attendance/manual",
