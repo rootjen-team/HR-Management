@@ -12,8 +12,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <SWRConfig
       value={{
         fetcher,
-        revalidateOnFocus: true,
-        revalidateOnReconnect: true,
+        revalidateOnFocus: false,
+        revalidateOnReconnect: false,
         revalidateIfStale: false,
         refreshInterval: 0,
         dedupingInterval: 5000,

@@ -26,3 +26,8 @@ export function isDailyReportKey(key: unknown, date?: string): key is string {
   if (!date) return true;
   return key.includes(`date=${date}`);
 }
+
+/** Keys that change during the day and benefit from activity-based refresh. */
+export function isLiveDataKey(key: unknown): key is string {
+  return isDailyReportKey(key);
+}

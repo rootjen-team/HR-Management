@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useSWRConfig } from "swr";
+import { isLiveDataKey } from "@/lib/swr-keys";
 
 const ACTIVITY_DEBOUNCE_MS = 800;
 const MIN_REVALIDATE_GAP_MS = 3000;
@@ -22,11 +23,7 @@ export function UserActivityRevalidator() {
       if (now - lastRevalidateAt < MIN_REVALIDATE_GAP_MS) return;
       lastRevalidateAt = now;
 
-      mutate(
-        (key) => typeof key === "string" && key.startsWith("/api/"),
-        undefined,
-        { revalidate: true }
-      );
+      mutate(isLiveDataKey, undefined, { revalidate: true });
     };
 
     const scheduleRevalidate = () => {

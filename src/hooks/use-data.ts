@@ -71,13 +71,18 @@ export function useStaff(options?: {
   const { data, error, isLoading, isValidating, mutate } = useSWR<StaffMember[]>(
     key,
     fetcher,
-    { keepPreviousData: true }
+    {
+      keepPreviousData: true,
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      revalidateIfStale: false,
+    }
   );
 
   return {
     staff: Array.isArray(data) ? data : [],
     error: error?.message ?? null,
-    loading: isLoading,
+    loading: isLoading && !data,
     isValidating,
     mutate,
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Plus, Search, QrCode, Pencil, Trash2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -33,15 +33,22 @@ interface PendingAction {
 export default function StaffPage() {
   const { can, loading: permLoading } = usePermissions();
   const { invalidateStaff } = useInvalidateCache();
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+
+  useEffect(() => {
+    const timer = setTimeout(() => setAppliedSearch(searchInput.trim()), 400);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
   const {
     staff,
     loading,
     error,
     mutate,
   } = useStaff({
-    search: search || undefined,
+    search: appliedSearch || undefined,
     status: statusFilter !== "all" ? statusFilter : undefined,
   });
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -193,8 +200,8 @@ export default function StaffPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search by name, employee no..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             className="pl-9"
           />
         </div>
