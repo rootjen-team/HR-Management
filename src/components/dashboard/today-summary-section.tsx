@@ -33,6 +33,7 @@ export type TodayTab = "all" | "late" | "leave" | "missing";
 
 interface TodaySummarySectionProps {
   tabQueryKey?: string;
+  basePath?: string;
 }
 
 const SummaryStatCard = memo(function SummaryStatCard({
@@ -302,7 +303,10 @@ function TodayExportButton({ date }: { date: string }) {
   );
 }
 
-export function TodaySummarySection({ tabQueryKey = "tab" }: TodaySummarySectionProps) {
+export function TodaySummarySection({
+  tabQueryKey = "tab",
+  basePath = "/dashboard",
+}: TodaySummarySectionProps) {
   const router = useRouter();
   const { can } = usePermissions();
   const { invalidateDailyReports } = useInvalidateCache();
@@ -319,7 +323,7 @@ export function TodaySummarySection({ tabQueryKey = "tab" }: TodaySummarySection
 
   const switchTodayTab = (tab: TodayTab) => {
     setTodayTab(tab);
-    router.replace(`/dashboard?${tabQueryKey}=${tab}`, { scroll: false });
+    router.replace(`${basePath}?${tabQueryKey}=${tab}`, { scroll: false });
   };
 
   useEffect(() => {

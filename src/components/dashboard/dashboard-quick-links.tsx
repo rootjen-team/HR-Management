@@ -41,6 +41,12 @@ const QUICK_LINKS = [
     permissions: ["users:view"],
   },
   {
+    href: "/attendance/reports/today",
+    label: "Today's Report",
+    icon: FileBarChart2,
+    permissions: ["attendance_reports_today:view"],
+  },
+  {
     href: "/attendance/reports/all",
     label: "All Reports",
     icon: FileBarChart2,

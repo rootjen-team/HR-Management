@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq, and, sql, inArray, desc, like, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { staff, attendance, sections, attendanceLogs, users, shifts } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission } from "@/lib/api-utils";
+import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission } from "@/lib/api-utils";
+import { TODAY_REPORT_VIEW_PERMISSIONS } from "@/lib/permissions";
 import { getTodayDate, parseDateString } from "@/lib/utils";
 import { getThisMonthRange } from "@/lib/date-ranges";
 import { getSetting } from "@/lib/settings";
@@ -154,7 +155,7 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  if (!requirePermission(user, "attendance_reports:view")) {
+  if (!requireAnyPermission(user, [...TODAY_REPORT_VIEW_PERMISSIONS])) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

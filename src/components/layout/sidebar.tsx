@@ -25,7 +25,7 @@ import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { RoleName } from "@/lib/permissions";
-import { canAccessRoute, getNavItems, isNavActive, ROLES, DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions";
+import { canAccessRoute, getNavItems, hasPermission, isNavActive, ROLES, DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions";
 import { Logo } from "@/components/brand/logo";
 
 interface SidebarProps {
@@ -46,6 +46,7 @@ const navIcons: Record<string, typeof QrCode> = {
   "/attendance": QrCode,
   "/attendance/manual": ClipboardList,
   "/attendance/activity": BarChart3,
+  "/attendance/reports/today": FileBarChart2,
   "/attendance/reports/all": FileBarChart2,
   "/attendance/reports/individual": User,
   "/settings": Settings,
@@ -53,7 +54,7 @@ const navIcons: Record<string, typeof QrCode> = {
   "/permissions": KeyRound,
 };
 
-const managerNavOrder = ["/attendance", "/profile"];
+const managerNavOrder = ["/attendance", "/attendance/reports/today", "/profile"];
 const adminNavOrder = [
   "/dashboard",
   "/users",
@@ -82,6 +83,9 @@ export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) 
       .filter((item) => {
         if (item.permission === "__super_admin_only__") {
           return user.role === ROLES.SUPER_ADMIN;
+        }
+        if (item.href === "/attendance/reports/today") {
+          return hasPermission(user.role, "attendance_reports_today:view", permissions);
         }
         return canAccessRoute(user.role, item.href, permissions);
       })

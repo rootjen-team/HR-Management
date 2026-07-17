@@ -46,6 +46,11 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "attendance_scan", label: "QR Scan", actions: ["view"] },
       { key: "attendance_manual", label: "Manual Entry", actions: ["view", "create"] },
       {
+        key: "attendance_reports_today",
+        label: "Today's Report",
+        actions: ["view"],
+      },
+      {
         key: "attendance_reports",
         label: "Reports",
         actions: ["view", "export", "mark_leave"],
@@ -73,6 +78,12 @@ export const ALL_PERMISSION_KEYS = PERMISSION_GROUPS.flatMap((group) =>
   )
 );
 
+/** View today's attendance summary (dashboard section or /attendance/reports/today) */
+export const TODAY_REPORT_VIEW_PERMISSIONS = [
+  "attendance_reports:view",
+  "attendance_reports_today:view",
+] as const;
+
 /** Default permissions seeded for admin/manager — mirrors previous static behavior */
 export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, string[]> = {
   super_admin: [...ALL_PERMISSION_KEYS],
@@ -89,7 +100,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, string[]> = {
     "attendance_reports:export",
     "attendance_reports:mark_leave",
   ],
-  manager: ["attendance_scan:view"],
+  manager: ["attendance_scan:view", "attendance_reports_today:view"],
 };
 
 export const ACTION_LABELS: Record<PermissionAction, string> = {
@@ -107,7 +118,7 @@ const ROUTE_PERMISSION_MAP: Array<[string, string]> = [
   ["/staff/new", "staff:create"],
   ["/attendance/manual", "attendance_manual:view"],
   ["/attendance/activity", "dashboard:view"],
-  ["/attendance/reports/today", "attendance_reports:view"],
+  ["/attendance/reports/today", "attendance_reports_today:view"],
   ["/attendance/reports/all", "attendance_reports:view"],
   ["/attendance/reports/individual", "attendance_reports:view"],
   ["/attendance/reports", "attendance_reports:view"],
@@ -176,6 +187,9 @@ export function canAccessRoute(
   for (const [route, permission] of ROUTE_PERMISSION_MAP) {
     if (permission === "__super_admin_only__") continue;
     if (pathname === route || pathname.startsWith(route + "/")) {
+      if (route === "/attendance/reports/today") {
+        return hasAnyPermission(role, [...TODAY_REPORT_VIEW_PERMISSIONS], userPermissions);
+      }
       return hasPermission(role, permission, userPermissions);
     }
   }
@@ -205,6 +219,11 @@ export function getNavItems(): Array<{ href: string; label: string; permission: 
     { href: "/attendance", label: "QR Scan", permission: "attendance_scan:view" },
     { href: "/attendance/manual", label: "Manual Entry", permission: "attendance_manual:view" },
     { href: "/attendance/activity", label: "Attendance Activity", permission: "dashboard:view" },
+    {
+      href: "/attendance/reports/today",
+      label: "Today's Report",
+      permission: "attendance_reports_today:view",
+    },
     { href: "/attendance/reports/all", label: "All Reports", permission: "attendance_reports:view" },
     {
       href: "/attendance/reports/individual",

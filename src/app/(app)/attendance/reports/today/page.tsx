@@ -1,30 +1,43 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { usePermissions } from "@/hooks/use-permissions";
+import { PageHeader } from "@/components/layout/page-header";
+import { TodaySummarySection } from "@/components/dashboard/today-summary-section";
+import { Card, CardContent } from "@/components/ui/card";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { usePermissions } from "@/hooks/use-permissions";
+import { TODAY_REPORT_VIEW_PERMISSIONS } from "@/lib/permissions";
+import { formatDate, getTodayDate } from "@/lib/utils";
 
-export default function TodayReportRedirectPage() {
-  const router = useRouter();
-  const { can, loading } = usePermissions();
+export default function TodayReportPage() {
+  const { canAny, loading } = usePermissions();
+  const today = getTodayDate();
+  const canView = canAny([...TODAY_REPORT_VIEW_PERMISSIONS]);
 
-  useEffect(() => {
-    if (loading) return;
-    if (can("dashboard:view")) {
-      router.replace("/dashboard");
-      return;
-    }
-    if (can("attendance_reports:view")) {
-      router.replace("/attendance/reports/all");
-      return;
-    }
-    router.replace("/profile");
-  }, [can, loading, router]);
+  if (loading) {
+    return (
+      <div className="flex justify-center py-24">
+        <LoadingSpinner useLogo label="Loading today's report..." />
+      </div>
+    );
+  }
+
+  if (!canView) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Today's Report" description={`Attendance for ${formatDate(today)}`} />
+        <Card>
+          <CardContent className="py-10 text-center text-muted-foreground">
+            You do not have permission to view today&apos;s attendance report.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
-    <div className="flex justify-center py-24">
-      <LoadingSpinner useLogo label="Redirecting..." />
+    <div className="space-y-6">
+      <PageHeader title="Today's Report" description={`Live attendance for ${formatDate(today)}`} />
+      <TodaySummarySection basePath="/attendance/reports/today" />
     </div>
   );
 }

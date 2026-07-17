@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
       !requireAnyPermission(user, [
         "staff:view",
         "attendance_reports:view",
+        "attendance_reports_today:view",
         "attendance_manual:view",
       ])
     ) {

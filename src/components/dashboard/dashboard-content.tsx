@@ -5,12 +5,13 @@ import { DashboardQuickLinks } from "@/components/dashboard/dashboard-quick-link
 import { TodaySummarySection } from "@/components/dashboard/today-summary-section";
 import { Card, CardContent } from "@/components/ui/card";
 import { usePermissions } from "@/hooks/use-permissions";
+import { TODAY_REPORT_VIEW_PERMISSIONS } from "@/lib/permissions";
 import { formatDate, getTodayDate } from "@/lib/utils";
 
 export function DashboardContent() {
-  const { can, loading } = usePermissions();
+  const { canAny, loading } = usePermissions();
   const today = getTodayDate();
-  const canViewTodaySummary = can("attendance_reports:view");
+  const canViewTodaySummary = canAny([...TODAY_REPORT_VIEW_PERMISSIONS]);
 
   return (
     <div className="space-y-6">
