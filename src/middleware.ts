@@ -3,19 +3,21 @@ import { verifyToken } from "@/lib/jwt";
 import { canAccessRoute, getDefaultRoute, DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions";
 import type { RoleName } from "@/lib/permissions";
 
-const PUBLIC_PATHS = ["/login", "/api/auth/login"];
+const PUBLIC_PATHS = ["/login", "/api/auth/login", "/~offline", "/manifest.webmanifest"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (/\.(png|jpe?g|svg|gif|webp|ico)$/i.test(pathname)) {
+  if (/\.(png|jpe?g|svg|gif|webp|ico|webmanifest)$/i.test(pathname)) {
     return NextResponse.next();
   }
 
   if (
     PUBLIC_PATHS.some((p) => pathname.startsWith(p)) ||
     pathname.startsWith("/_next") ||
+    pathname.startsWith("/serwist/") ||
     pathname.startsWith("/favicon") ||
+    pathname.startsWith("/icons/") ||
     pathname.endsWith(".ico")
   ) {
     return NextResponse.next();
