@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/toaster";
 import { SplashScreen } from "@/components/brand/splash-screen";
 import { UserActivityRevalidator } from "@/components/user-activity-revalidator";
+import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { fetcher } from "@/lib/fetcher";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -24,6 +25,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <UserActivityRevalidator />
         <SplashScreen />
         {children}
+        <PwaInstallPrompt />
         <Toaster />
       </ThemeProvider>
     </SWRConfig>

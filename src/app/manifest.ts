@@ -2,15 +2,18 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/login",
     name: "Dine n Me - QR Attendance",
     short_name: "Dine n Me",
     description: "QR-based attendance management system for Dine n Me",
-    start_url: "/",
+    start_url: "/login",
     scope: "/",
     display: "standalone",
+    display_override: ["standalone", "minimal-ui"],
     orientation: "portrait",
     background_color: "#ffffff",
     theme_color: "#16a34a",
+    categories: ["business", "productivity"],
     icons: [
       {
         src: "/icons/icon-192x192.png",
