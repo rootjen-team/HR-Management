@@ -14,7 +14,9 @@ import {
 import { toast } from "@/hooks/use-toast";
 
 interface QrScannerViewProps {
-  onScan: (decodedText: string) => void | Promise<void>;
+  onScan: (
+    decodedText: string,
+  ) => "success" | "failed" | "ignored" | Promise<"success" | "failed" | "ignored">;
   processing?: boolean;
   disabled?: boolean;
 }
@@ -28,6 +30,7 @@ export function QrScannerView({
   const containerId = `qr-reader-${reactId.replace(/:/g, "")}`;
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const startingRef = useRef(false);
+  const scanLockRef = useRef(false);
   const onScanRef = useRef(onScan);
 
   const [scanning, setScanning] = useState(false);
@@ -86,7 +89,24 @@ export function QrScannerView({
         cameraConfig,
         getScannerConfig(),
         async (decodedText) => {
-          await onScanRef.current(decodedText);
+          if (scanLockRef.current) return;
+
+          const scanner = scannerRef.current;
+          if (!scanner?.isScanning) return;
+
+          scanLockRef.current = true;
+          scanner.pause(true);
+
+          try {
+            const outcome = await onScanRef.current(decodedText);
+            if (outcome === "success" || outcome === "failed") {
+              await stopScanner();
+            } else if (scannerRef.current?.isScanning) {
+              scannerRef.current.resume();
+            }
+          } finally {
+            scanLockRef.current = false;
+          }
         },
         () => {},
       );

@@ -48,11 +48,10 @@ export default function AttendancePage() {
   const closeAlert = () => {
     setAlertOpen(false);
     pausedRef.current = false;
-    lastScanRef.current = null;
   };
 
-  const handleScan = useCallback(async (staffId: string) => {
-    if (processingRef.current || pausedRef.current) return;
+  const handleScan = useCallback(async (staffId: string): Promise<"success" | "failed" | "ignored"> => {
+    if (processingRef.current || pausedRef.current) return "ignored";
 
     const now = Date.now();
     if (
@@ -60,7 +59,7 @@ export default function AttendancePage() {
       lastScanRef.current.id === staffId &&
       now - lastScanRef.current.at < 5000
     ) {
-      return;
+      return "ignored";
     }
 
     processingRef.current = true;
@@ -100,11 +99,14 @@ export default function AttendancePage() {
 
       if (res.ok) {
         toast({ title: "Success", description: message });
-      } else {
-        showAlert("Scan Failed", message, "error");
+        return "success";
       }
+
+      showAlert("Scan Failed", message, "error");
+      return "failed";
     } catch {
       showAlert("Error", "Failed to process scan. Please try again.", "error");
+      return "failed";
     } finally {
       processingRef.current = false;
       setProcessing(false);
