@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, inArray, desc, like } from "drizzle-orm";
 import { db } from "@/db";
-import { staff, attendance, sections } from "@/db/schema";
+import { staff, attendance, sections, attendanceLogs, users } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission } from "@/lib/api-utils";
 import { getTodayDate, parseDateString } from "@/lib/utils";
+
+function parseLeaveReason(reason: string | null | undefined): string {
+  if (!reason) return "No reason recorded";
+  const prefix = "Marked as leave: ";
+  return reason.startsWith(prefix) ? reason.slice(prefix.length) : reason;
+}
 
 export async function GET(request: NextRequest) {
   const user = await getAuthFromRequest(request);
@@ -123,6 +129,50 @@ export async function GET(request: NextRequest) {
       (r) => r.checkIn && !r.checkOut && !["checked_out", "leave"].includes(r.status)
     );
     return NextResponse.json({ date, records: missing, count: missing.length });
+  }
+
+  if (type === "leave") {
+    const leaveRecords = records.filter((r) => r.status === "leave");
+    const leaveIds = leaveRecords.map((r) => r.id);
+
+    const logs =
+      leaveIds.length > 0
+        ? await db
+            .select({
+              attendanceId: attendanceLogs.attendanceId,
+              reason: attendanceLogs.reason,
+              markedAt: attendanceLogs.createdAt,
+              markedBy: users.fullName,
+            })
+            .from(attendanceLogs)
+            .leftJoin(users, eq(attendanceLogs.performedBy, users.id))
+            .where(
+              and(
+                inArray(attendanceLogs.attendanceId, leaveIds),
+                like(attendanceLogs.reason, "Marked as leave:%")
+              )
+            )
+            .orderBy(desc(attendanceLogs.createdAt))
+        : [];
+
+    const logByAttendance = new Map<number, (typeof logs)[number]>();
+    for (const log of logs) {
+      if (!logByAttendance.has(log.attendanceId)) {
+        logByAttendance.set(log.attendanceId, log);
+      }
+    }
+
+    const enriched = leaveRecords.map((record) => {
+      const log = logByAttendance.get(record.id);
+      return {
+        ...record,
+        leaveReason: parseLeaveReason(log?.reason),
+        markedBy: log?.markedBy || "System",
+        markedAt: log?.markedAt?.toISOString() || null,
+      };
+    });
+
+    return NextResponse.json({ date, records: enriched, count: enriched.length });
   }
 
   if (type === "overtime") {

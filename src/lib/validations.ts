@@ -69,10 +69,16 @@ export const settingsSchema = z.object({
   qr_expiry_hours: z.coerce.number().min(0),
 });
 
-export const markLeaveSchema = z.object({
-  attendanceId: z.coerce.number(),
-  reason: z.string().min(1, "Reason is required"),
-});
+export const markLeaveSchema = z
+  .object({
+    attendanceId: z.coerce.number().optional(),
+    staffId: z.string().uuid().optional(),
+    date: z.string().min(1).optional(),
+    reason: z.string().min(1, "Reason is required"),
+  })
+  .refine((data) => data.attendanceId != null || (data.staffId && data.date), {
+    message: "Staff and date are required for absent records",
+  });
 
 export const sectionSchema = z.object({
   name: z.string().min(1, "Section name is required"),

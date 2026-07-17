@@ -19,7 +19,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { RoleName } from "@/lib/permissions";
@@ -33,6 +33,8 @@ interface SidebarProps {
     role: RoleName;
     permissions?: string[];
   };
+  mobileOpen: boolean;
+  onMobileOpenChange: (open: boolean) => void;
 }
 
 const navIcons: Record<string, typeof QrCode> = {
@@ -61,10 +63,9 @@ const adminNavOrder = [
   "/profile",
 ];
 
-export function Sidebar({ user }: SidebarProps) {
+export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) {
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
-  const [mobileOpen, setMobileOpen] = useState(false);
   const permissions =
     user.permissions?.length
       ? user.permissions
@@ -122,7 +123,7 @@ export function Sidebar({ user }: SidebarProps) {
             <Link
               key={item.href}
               href={item.href}
-              onClick={() => setMobileOpen(false)}
+              onClick={() => onMobileOpenChange(false)}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                 active
@@ -142,7 +143,7 @@ export function Sidebar({ user }: SidebarProps) {
         <Link
           href="/profile"
           className="block rounded-lg px-3 py-2 hover:bg-accent"
-          onClick={() => setMobileOpen(false)}
+          onClick={() => onMobileOpenChange(false)}
         >
           <p className="text-sm font-medium truncate">{user.fullName}</p>
           <p className="text-xs text-muted-foreground capitalize truncate">{user.role.replace("_", " ")}</p>
@@ -167,22 +168,28 @@ export function Sidebar({ user }: SidebarProps) {
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="icon"
-        className="fixed top-4 left-4 z-50 lg:hidden"
-        onClick={() => setMobileOpen(!mobileOpen)}
-      >
-        {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-      </Button>
+      <header className="sticky top-0 z-50 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:hidden">
+        <Button
+          variant="outline"
+          size="icon"
+          className="shrink-0"
+          onClick={() => onMobileOpenChange(!mobileOpen)}
+          aria-label={mobileOpen ? "Close menu" : "Open menu"}
+        >
+          {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+        </Button>
+        <Link href={homeHref} className="min-w-0 flex-1 py-1" onClick={() => onMobileOpenChange(false)}>
+          <Logo variant="text" size="sm" priority />
+        </Link>
+      </header>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setMobileOpen(false)} />
+        <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => onMobileOpenChange(false)} />
       )}
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r bg-card transition-transform lg:translate-x-0",
+          "fixed top-14 bottom-0 left-0 z-40 flex w-64 flex-col border-r bg-card transition-transform lg:top-0 lg:translate-x-0",
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >

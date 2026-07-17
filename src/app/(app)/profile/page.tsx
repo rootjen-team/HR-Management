@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { PasswordInput } from "@/components/ui/password-input";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { toast } from "@/hooks/use-toast";
+import { PageHeader } from "@/components/layout/page-header";
 
 export default function ProfilePage() {
   const [loading, setLoading] = useState(false);
@@ -49,11 +50,8 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="space-y-6 max-w-md">
-      <div>
-        <h1 className="text-3xl font-bold">Profile</h1>
-        <p className="text-muted-foreground">Manage your account settings</p>
-      </div>
+    <div className="space-y-4 sm:space-y-6 max-w-md">
+      <PageHeader title="Profile" description="Manage your account settings" />
 
       <Card>
         <CardHeader>

@@ -19,6 +19,7 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { getTodayDate } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { PageHeader } from "@/components/layout/page-header";
 
 interface StaffOption {
   id: string;
@@ -95,11 +96,11 @@ export default function ManualAttendancePage() {
   };
 
   return (
-    <div className="space-y-6 max-w-xl">
-      <div>
-        <h1 className="text-3xl font-bold">Manual Attendance</h1>
-        <p className="text-muted-foreground">Record manual check-in/check-out entries</p>
-      </div>
+    <div className="space-y-4 sm:space-y-6 max-w-xl">
+      <PageHeader
+        title="Manual Attendance"
+        description="Record manual check-in/check-out entries"
+      />
 
       <Card>
         <CardHeader>

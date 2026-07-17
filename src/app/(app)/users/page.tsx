@@ -19,6 +19,7 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { formatDate } from "@/lib/utils";
 import { usePermissions } from "@/hooks/use-permissions";
+import { PageHeader } from "@/components/layout/page-header";
 
 interface UserRecord {
   id: string;
@@ -101,18 +102,17 @@ export default function UsersPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">User Management</h1>
-          <p className="text-muted-foreground">Create and manage admin and manager accounts</p>
-        </div>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader
+        title="User Management"
+        description="Create and manage admin and manager accounts"
+      >
         {can("users:create") && (
-          <Button onClick={() => setShowForm(!showForm)}>
+          <Button onClick={() => setShowForm(!showForm)} className="w-full sm:w-auto">
             {showForm ? "Cancel" : "Create User"}
           </Button>
         )}
-      </div>
+      </PageHeader>
 
       {showForm && (
         <Card>

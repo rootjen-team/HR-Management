@@ -21,6 +21,7 @@ import { toast } from "@/hooks/use-toast";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { DatabaseMaintenance } from "@/components/settings/database-maintenance";
 import { usePermissions } from "@/hooks/use-permissions";
+import { PageHeader } from "@/components/layout/page-header";
 
 interface Section {
   id: number;
@@ -123,18 +124,26 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
-      <div>
-        <h1 className="text-3xl font-bold">Settings</h1>
-        <p className="text-muted-foreground">System configuration and section management</p>
-      </div>
+    <div className="space-y-4 sm:space-y-6 max-w-2xl">
+      <PageHeader
+        title="Settings"
+        description="System configuration and section management"
+      />
 
       <Tabs defaultValue="general">
-        <TabsList>
-          <TabsTrigger value="general">General</TabsTrigger>
-          <TabsTrigger value="sections">Sections</TabsTrigger>
-          <TabsTrigger value="database">Database</TabsTrigger>
-        </TabsList>
+        <div className="mobile-sticky-tabs">
+          <TabsList className="h-auto w-full min-w-0 flex-wrap justify-start gap-1 p-1 sm:flex-nowrap">
+            <TabsTrigger value="general" className="flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm">
+              General
+            </TabsTrigger>
+            <TabsTrigger value="sections" className="flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm">
+              Sections
+            </TabsTrigger>
+            <TabsTrigger value="database" className="flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm">
+              Database
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="general">
           <Card>
@@ -215,13 +224,15 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               {can("sections:create") && (
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <Input
                     placeholder="New section name"
                     value={newSectionName}
                     onChange={(e) => setNewSectionName(e.target.value)}
                   />
-                  <Button onClick={addSection}>Add Section</Button>
+                  <Button onClick={addSection} className="w-full sm:w-auto shrink-0">
+                    Add Section
+                  </Button>
                 </div>
               )}
               <div className="space-y-2">

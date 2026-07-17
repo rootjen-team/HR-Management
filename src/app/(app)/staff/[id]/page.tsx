@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Download, Pencil, ArrowLeft } from "lucide-react";
+import { Download, Pencil } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -88,6 +89,11 @@ export default function StaffDetailPage() {
         employeeNo: staff.employeeNo,
         designation: staff.designation || staff.sectionName,
         qrCode,
+        mobile: staff.mobile,
+        nic: staff.nic,
+        sectionName: staff.sectionName,
+        shiftLabel: staff.shiftLabel,
+        gender: staff.gender,
       });
       downloadStaffIdCard(blob, staff.employeeNo);
     } catch (error) {
@@ -112,29 +118,20 @@ export default function StaffDetailPage() {
       : staff.fullName;
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div className="flex items-center gap-4">
-        <Link href="/staff">
-          <Button variant="ghost" size="icon">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <div className="flex-1">
-          <h1 className="text-3xl font-bold">{displayName}</h1>
-          <p className="text-muted-foreground">{staff.employeeNo}</p>
-        </div>
+    <div className="space-y-4 sm:space-y-6 max-w-4xl">
+      <PageHeader title={displayName} description={staff.employeeNo}>
         {can("staff:edit") && (
-          <Link href={`/staff/${id}/edit`}>
-            <Button variant="outline">
+          <Link href={`/staff/${id}/edit`} className="w-full sm:w-auto">
+            <Button variant="outline" className="w-full sm:w-auto">
               <Pencil className="h-4 w-4 mr-2" />
               Edit
             </Button>
           </Link>
         )}
-      </div>
+      </PageHeader>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_auto]">
-        <Card>
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[1fr_auto]">
+        <Card className="order-2 hidden lg:block">
           <CardHeader>
             <CardTitle>Staff Details</CardTitle>
           </CardHeader>
@@ -176,22 +173,23 @@ export default function StaffDetailPage() {
           </CardContent>
         </Card>
 
-        <Card className="overflow-hidden">
+        <Card className="order-1 lg:order-none">
           <CardHeader>
-            <CardTitle className="flex items-center justify-between gap-4">
-              Employee ID Card
+            <CardTitle className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <span>Employee ID Card</span>
               <Button
                 variant="outline"
                 size="sm"
+                className="w-full sm:w-auto"
                 onClick={downloadIdCard}
                 disabled={downloading || !staff.qrCode}
               >
                 <Download className="h-4 w-4 mr-2" />
-                {downloading ? "Exporting..." : "Download"}
+                {downloading ? "Exporting..." : "Download QR"}
               </Button>
             </CardTitle>
           </CardHeader>
-          <CardContent className="flex justify-center pb-8">
+          <CardContent className="flex justify-center px-2 pb-8 sm:px-6">
             {staff.qrCode ? (
               <StaffIdCard
                 fullName={staff.fullName}

@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { Sidebar } from "./sidebar";
+import { AppShell } from "./app-shell";
 import type { RoleName } from "@/lib/permissions";
 
 export async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -17,11 +17,6 @@ export async function AppLayout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <Sidebar user={user} />
-      <main className="lg:pl-64">
-        <div className="container mx-auto p-6 pt-16 lg:pt-6">{children}</div>
-      </main>
-    </div>
+    <AppShell user={user}>{children}</AppShell>
   );
 }

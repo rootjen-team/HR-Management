@@ -12,9 +12,8 @@ export interface StaffIdCardProps {
   className?: string;
 }
 
-const QR_SIZE = 280;
-const LOGO_SIZE = Math.round(QR_SIZE * STAFF_QR_LOGO.sizeRatio);
-const LOGO_PADDING = Math.round(QR_SIZE * STAFF_QR_LOGO.paddingRatio);
+const LOGO_SIZE_RATIO = STAFF_QR_LOGO.sizeRatio;
+const LOGO_PADDING_RATIO = STAFF_QR_LOGO.paddingRatio;
 
 export function StaffIdCard({
   fullName,
@@ -26,18 +25,18 @@ export function StaffIdCard({
   return (
     <div
       className={cn(
-        "relative w-[360px] overflow-hidden rounded-[20px] border-2 border-green-200 bg-white shadow-xl shadow-green-900/10",
+        "relative mx-auto w-full max-w-[360px] rounded-[20px] border-2 border-green-200 bg-white shadow-xl shadow-green-900/10",
         className
       )}
     >
       <div
-        className="flex flex-col items-center px-6 pb-5 pt-0"
+        className="flex flex-col items-center px-4 pb-5 pt-0 sm:px-6"
         style={{
           background: "linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%)",
         }}
       >
         <div
-          className="flex w-[calc(100%+3rem)] -mx-6 flex-col items-center px-6 pb-3 pt-4"
+          className="flex w-full flex-col items-center rounded-t-[18px] px-4 pb-3 pt-4 sm:px-6"
           style={{
             background: `linear-gradient(135deg, #14532d 0%, ${STAFF_QR_COLORS.accent} 55%, #22c55e 100%)`,
           }}
@@ -48,44 +47,45 @@ export function StaffIdCard({
             width={160}
             height={32}
             unoptimized
-            className="h-7 w-auto brightness-0 invert"
+            className="h-7 w-auto max-w-full brightness-0 invert"
           />
           <p className="mt-2 text-[11px] font-semibold tracking-[0.22em] text-white/90">
             EMPLOYEE ID
           </p>
         </div>
 
-        <div className="relative -mt-1 w-full">
-          <div className="mx-auto mt-5 flex w-[280px] flex-col items-center rounded-2xl bg-green-50 p-3 shadow-lg shadow-green-900/10">
-            <div className="relative h-[280px] w-[280px]">
+        <div className="relative mt-4 w-full">
+          <div className="mx-auto flex w-full max-w-[280px] flex-col items-center rounded-2xl bg-green-50 p-3 shadow-lg shadow-green-900/10">
+            <div className="relative aspect-square w-full">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={qrCode}
                 alt={`QR code for ${fullName}`}
-                className="h-full w-full rounded-xl"
+                className="h-full w-full rounded-xl object-contain"
               />
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <div
                   className="flex items-center justify-center rounded-xl bg-white"
                   style={{
-                    width: LOGO_SIZE + LOGO_PADDING * 2,
-                    height: LOGO_SIZE + LOGO_PADDING * 2,
+                    width: `calc(${LOGO_SIZE_RATIO * 100}% + ${LOGO_PADDING_RATIO * 200}%)`,
+                    height: `calc(${LOGO_SIZE_RATIO * 100}% + ${LOGO_PADDING_RATIO * 200}%)`,
+                    maxWidth: "28%",
+                    maxHeight: "28%",
                   }}
                 >
                   <Image
                     src="/logo-full.png"
                     alt=""
-                    width={LOGO_SIZE}
-                    height={LOGO_SIZE}
+                    width={64}
+                    height={64}
                     unoptimized
-                    className="h-auto w-auto"
-                    style={{ width: LOGO_SIZE, height: LOGO_SIZE }}
+                    className="h-auto w-[70%] max-w-[64px]"
                   />
                 </div>
               </div>
             </div>
             <div className="mt-3 w-full border-t border-green-100 pt-3 text-center">
-              <p className="text-lg font-bold uppercase leading-tight tracking-wide text-slate-900">
+              <p className="text-base font-bold uppercase leading-tight tracking-wide text-slate-900 sm:text-lg">
                 {fullName}
               </p>
             </div>

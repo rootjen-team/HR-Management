@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Plus, Search, QrCode, Pencil, Trash2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { toast } from "@/hooks/use-toast";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/hooks/use-permissions";
+import { PageHeader } from "@/components/layout/page-header";
 
 interface StaffMember {
   id: string;
@@ -132,25 +133,99 @@ export default function StaffPage() {
       ? `${member.firstName} ${member.lastName}`
       : member.fullName;
 
+  const firstName = (member: StaffMember) =>
+    member.firstName || member.fullName?.split(" ")[0] || "-";
+
+  const lastName = (member: StaffMember) =>
+    member.lastName || member.fullName?.split(" ").slice(1).join(" ") || "-";
+
+  const staffViewHref = (id: string) => `/staff/${id}`;
+
+  const StaffViewLink = ({
+    id,
+    children,
+    className,
+  }: {
+    id: string;
+    children: ReactNode;
+    className?: string;
+  }) => {
+    if (!can("staff:view")) {
+      return <span className={className}>{children}</span>;
+    }
+
+    return (
+      <Link
+        href={staffViewHref(id)}
+        className={cn(
+          "cursor-pointer font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-sm",
+          className
+        )}
+      >
+        {children}
+      </Link>
+    );
+  };
+
+  const StaffRowActions = ({ member }: { member: StaffMember }) => (
+    <div className="flex shrink-0 gap-1">
+      {can("staff:view") && (
+        <Link href={staffViewHref(member.id)} title="View QR">
+          <Button variant="outline" size="icon" className="h-8 w-8 border-primary/40">
+            <QrCode className="h-4 w-4" />
+          </Button>
+        </Link>
+      )}
+      {can("staff:edit") && (
+        <Link href={`/staff/${member.id}/edit`} title="Edit staff">
+          <Button variant="ghost" size="icon" className="h-8 w-8">
+            <Pencil className="h-4 w-4" />
+          </Button>
+        </Link>
+      )}
+      {can("staff:delete") &&
+        (member.status === "active" ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            title="Deactivate staff"
+            onClick={() => openConfirm(member.id, displayName(member), "deactivate")}
+          >
+            <Trash2 className="h-4 w-4 text-destructive" />
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            title="Restore staff"
+            onClick={() => openConfirm(member.id, displayName(member), "restore")}
+          >
+            <RotateCcw className="h-4 w-4 text-green-600" />
+          </Button>
+        ))}
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Staff Management</h1>
-          <p className="text-muted-foreground">Manage employee records and QR codes</p>
-        </div>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader
+        title="Staff Management"
+        description="Manage employee records and QR codes"
+      >
         {can("staff:create") && (
-          <Link href="/staff/new">
-            <Button>
+          <Link href="/staff/new" className="w-full sm:w-auto">
+            <Button className="w-full sm:w-auto">
               <Plus className="h-4 w-4 mr-2" />
               Add Staff
             </Button>
           </Link>
         )}
-      </div>
+      </PageHeader>
 
-      <div className="flex gap-4">
-        <div className="relative flex-1 max-w-sm">
+      <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
+        <div className="relative flex-1 sm:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search by name, employee no..."
@@ -160,7 +235,7 @@ export default function StaffPage() {
           />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger className="w-full sm:w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -186,95 +261,121 @@ export default function StaffPage() {
               <Button variant="outline" onClick={fetchStaff}>Retry</Button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-left p-2">Emp No</th>
-                    <th className="text-left p-2">First Name</th>
-                    <th className="text-left p-2">Last Name</th>
-                    <th className="text-left p-2">Mobile</th>
-                    <th className="text-left p-2">NIC</th>
-                    <th className="text-left p-2">Section</th>
-                    <th className="text-left p-2">Shift</th>
-                    <th className="text-left p-2">Status</th>
-                    <th className="text-left p-2">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {staff.map((s) => {
-                    const isInactive = s.status === "inactive";
-                    return (
-                      <tr
-                        key={s.id}
-                        className={cn(
-                          "border-b transition-colors",
-                          isInactive && "bg-muted/30 opacity-60"
-                        )}
-                      >
-                        <td className="p-2">{s.employeeNo}</td>
-                        <td className="p-2">{s.firstName || s.fullName?.split(" ")[0] || "-"}</td>
-                        <td className="p-2">{s.lastName || s.fullName?.split(" ").slice(1).join(" ") || "-"}</td>
-                        <td className="p-2">{s.mobile || "-"}</td>
-                        <td className="p-2">{s.nic || "-"}</td>
-                        <td className="p-2">{s.sectionName || "-"}</td>
-                        <td className="p-2">{s.shiftLabel || "-"}</td>
-                        <td className="p-2">
-                          <Badge variant={s.status === "active" ? "success" : "secondary"}>
-                            {s.status}
-                          </Badge>
-                        </td>
-                        <td className="p-2">
-                          <div className="flex gap-1">
-                            {can("staff:view") && (
-                              <Link href={`/staff/${s.id}`}>
-                                <Button variant="ghost" size="icon">
-                                  <QrCode className="h-4 w-4" />
-                                </Button>
-                              </Link>
-                            )}
-                            {can("staff:edit") && (
-                              <Link href={`/staff/${s.id}/edit`}>
-                                <Button variant="ghost" size="icon">
-                                  <Pencil className="h-4 w-4" />
-                                </Button>
-                              </Link>
-                            )}
-                            {can("staff:delete") && (
-                              s.status === "active" ? (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => openConfirm(s.id, displayName(s), "deactivate")}
-                                >
-                                  <Trash2 className="h-4 w-4 text-destructive" />
-                                </Button>
-                              ) : (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => openConfirm(s.id, displayName(s), "restore")}
-                                  title="Restore staff"
-                                >
-                                  <RotateCcw className="h-4 w-4 text-green-600" />
-                                </Button>
-                              )
-                            )}
-                          </div>
+            <>
+              <div className="space-y-3 md:hidden">
+                {staff.map((s) => {
+                  const isInactive = s.status === "inactive";
+                  return (
+                    <div
+                      key={s.id}
+                      className={cn(
+                        "rounded-lg border p-3 space-y-3",
+                        isInactive && "bg-muted/30 opacity-60"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-1">
+                          <StaffViewLink id={s.id} className="block truncate text-base">
+                            {displayName(s)}
+                          </StaffViewLink>
+                          <StaffViewLink id={s.id} className="text-sm text-muted-foreground hover:text-primary">
+                            {s.employeeNo}
+                          </StaffViewLink>
+                        </div>
+                        <Badge variant={s.status === "active" ? "success" : "secondary"}>
+                          {s.status}
+                        </Badge>
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                        <div>
+                          <span className="text-muted-foreground">Section</span>
+                          <p className="truncate">{s.sectionName || "-"}</p>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground">Shift</span>
+                          <p className="truncate">{s.shiftLabel || "-"}</p>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground">Mobile</span>
+                          <p className="truncate">{s.mobile || "-"}</p>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground">NIC</span>
+                          <p className="truncate">{s.nic || "-"}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end border-t pt-3">
+                        <StaffRowActions member={s} />
+                      </div>
+                    </div>
+                  );
+                })}
+                {staff.length === 0 && (
+                  <p className="py-8 text-center text-muted-foreground">No staff found</p>
+                )}
+              </div>
+
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[900px] text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/50">
+                      <th className="text-left p-2">Emp No</th>
+                      <th className="text-left p-2">First Name</th>
+                      <th className="text-left p-2">Last Name</th>
+                      <th className="text-left p-2">Mobile</th>
+                      <th className="text-left p-2">NIC</th>
+                      <th className="text-left p-2">Section</th>
+                      <th className="text-left p-2">Shift</th>
+                      <th className="text-left p-2">Status</th>
+                      <th className="table-actions-header text-left">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {staff.map((s) => {
+                      const isInactive = s.status === "inactive";
+                      return (
+                        <tr
+                          key={s.id}
+                          className={cn(
+                            "border-b transition-colors",
+                            isInactive && "bg-muted/30 opacity-60"
+                          )}
+                        >
+                          <td className="p-2">
+                            <StaffViewLink id={s.id}>{s.employeeNo}</StaffViewLink>
+                          </td>
+                          <td className="p-2">
+                            <StaffViewLink id={s.id}>{firstName(s)}</StaffViewLink>
+                          </td>
+                          <td className="p-2">
+                            <StaffViewLink id={s.id}>{lastName(s)}</StaffViewLink>
+                          </td>
+                          <td className="p-2">{s.mobile || "-"}</td>
+                          <td className="p-2">{s.nic || "-"}</td>
+                          <td className="p-2">{s.sectionName || "-"}</td>
+                          <td className="p-2">{s.shiftLabel || "-"}</td>
+                          <td className="p-2">
+                            <Badge variant={s.status === "active" ? "success" : "secondary"}>
+                              {s.status}
+                            </Badge>
+                          </td>
+                          <td className={cn("table-actions-cell", isInactive && "bg-muted/30")}>
+                            <StaffRowActions member={s} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {staff.length === 0 && (
+                      <tr>
+                        <td colSpan={9} className="p-4 text-center text-muted-foreground">
+                          No staff found
                         </td>
                       </tr>
-                    );
-                  })}
-                  {staff.length === 0 && (
-                    <tr>
-                      <td colSpan={9} className="p-4 text-center text-muted-foreground">
-                        No staff found
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

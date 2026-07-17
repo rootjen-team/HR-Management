@@ -6,10 +6,15 @@ export interface StaffIdCardData {
   employeeNo: string;
   designation?: string;
   qrCode: string;
+  mobile?: string;
+  nic?: string;
+  sectionName?: string;
+  shiftLabel?: string;
+  gender?: string;
 }
 
 const CARD_WIDTH = 360;
-const CARD_HEIGHT = 520;
+const CARD_HEIGHT = 620;
 const HEADER_HEIGHT = 76;
 const QR_DISPLAY_SIZE = 280;
 const BOX_PADDING = 12;
@@ -217,11 +222,36 @@ export async function exportStaffIdCardPng(data: StaffIdCardData): Promise<Blob>
     ctx.fillText(data.designation, CARD_WIDTH / 2, metaY + 20);
   }
 
+  const detailsStartY = metaY + (data.designation ? 44 : 24);
+  const detailLines: string[] = [];
+  if (data.mobile) detailLines.push(`Mobile: ${data.mobile}`);
+  if (data.nic) detailLines.push(`NIC: ${data.nic}`);
+  if (data.sectionName) detailLines.push(`Section: ${data.sectionName}`);
+  if (data.shiftLabel) detailLines.push(`Shift: ${data.shiftLabel}`);
+  if (data.gender) detailLines.push(`Gender: ${data.gender.charAt(0).toUpperCase()}${data.gender.slice(1)}`);
+
+  if (detailLines.length > 0) {
+    ctx.strokeStyle = "#dcfce7";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(BOX_PADDING + 8, detailsStartY - 8);
+    ctx.lineTo(CARD_WIDTH - BOX_PADDING - 8, detailsStartY - 8);
+    ctx.stroke();
+
+    ctx.fillStyle = "#475569";
+    ctx.font = "500 11px Inter, system-ui, sans-serif";
+    detailLines.forEach((line, i) => {
+      ctx.fillText(line, CARD_WIDTH / 2, detailsStartY + 14 + i * 18);
+    });
+  }
+
+  const footerY = CARD_HEIGHT - 44;
+
   ctx.strokeStyle = "#dcfce7";
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(BOX_PADDING, CARD_HEIGHT - 44);
-  ctx.lineTo(CARD_WIDTH - BOX_PADDING, CARD_HEIGHT - 44);
+  ctx.moveTo(BOX_PADDING, footerY);
+  ctx.lineTo(CARD_WIDTH - BOX_PADDING, footerY);
   ctx.stroke();
 
   ctx.fillStyle = "#94a3b8";

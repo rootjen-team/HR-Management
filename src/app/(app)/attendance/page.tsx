@@ -13,6 +13,7 @@ import {
 } from "@/components/attendance/scan-confirm-dialog";
 import { QrScannerView } from "@/components/attendance/qr-scanner-view";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { PageHeader } from "@/components/layout/page-header";
 
 type ScanOutcome = "success" | "failed" | "ignored" | "pending";
 
@@ -204,13 +205,11 @@ export default function AttendancePage() {
   };
 
   return (
-    <div className="space-y-6 max-w-2xl mx-auto">
-      <div>
-        <h1 className="text-3xl font-bold">QR Attendance</h1>
-        <p className="text-muted-foreground">
-          Scan a staff QR code, then confirm check-in or check-out
-        </p>
-      </div>
+    <div className="space-y-4 sm:space-y-6 max-w-2xl mx-auto">
+      <PageHeader
+        title="QR Attendance"
+        description="Scan a staff QR code, then confirm check-in or check-out"
+      />
 
       <Card>
         <CardHeader>
@@ -237,7 +236,7 @@ export default function AttendancePage() {
                   void handleManualSubmit(input.value.trim());
                 }
               }}
-              className="flex gap-2"
+              className="flex flex-col gap-2 sm:flex-row"
             >
               <input
                 name="staffId"

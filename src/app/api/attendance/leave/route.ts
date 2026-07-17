@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { db } from "@/db";
 import { attendance, attendanceLogs, staff } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog, resolveUserIdForDb } from "@/lib/api-utils";
+import {
+  getAuthFromRequest,
+  requireAuth,
+  requirePermission,
+  createAuditLog,
+  resolveUserIdForDb,
+} from "@/lib/api-utils";
 import { markLeaveSchema } from "@/lib/validations";
+import { parseDateString } from "@/lib/utils";
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,49 +29,140 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { attendanceId, reason } = parsed.data;
+    const { attendanceId, staffId, date, reason } = parsed.data;
+    const performedBy = await resolveUserIdForDb(user.userId, user.email);
 
-    const record = await db
+    if (attendanceId != null) {
+      const record = await db
+        .select({
+          id: attendance.id,
+          staffId: attendance.staffId,
+          checkIn: attendance.checkIn,
+          checkOut: attendance.checkOut,
+          status: attendance.status,
+          fullName: staff.fullName,
+        })
+        .from(attendance)
+        .innerJoin(staff, eq(attendance.staffId, staff.id))
+        .where(eq(attendance.id, attendanceId))
+        .limit(1);
+
+      if (record.length === 0) {
+        return NextResponse.json({ error: "Attendance record not found" }, { status: 404 });
+      }
+
+      const row = record[0];
+
+      if (row.status === "leave") {
+        return NextResponse.json({ error: "Already marked as leave" }, { status: 400 });
+      }
+
+      if (row.status !== "absent") {
+        return NextResponse.json(
+          { error: "Only absent staff can be marked as leave" },
+          { status: 400 }
+        );
+      }
+
+      await db.update(attendance).set({ status: "leave" }).where(eq(attendance.id, attendanceId));
+
+      await db.insert(attendanceLogs).values({
+        attendanceId,
+        staffId: row.staffId,
+        action: "manual_edit",
+        performedBy: performedBy ?? undefined,
+        reason: `Marked as leave: ${reason}`,
+      });
+
+      await createAuditLog(
+        user.userId,
+        "mark_leave",
+        "attendance",
+        String(attendanceId),
+        `${row.fullName} marked as leave - ${reason}`
+      );
+
+      return NextResponse.json({ success: true, message: "Marked as leave day" });
+    }
+
+    if (!staffId || !date) {
+      return NextResponse.json({ error: "Staff and date are required" }, { status: 400 });
+    }
+
+    const staffMember = await db
+      .select({ id: staff.id, fullName: staff.fullName, status: staff.status })
+      .from(staff)
+      .where(eq(staff.id, staffId))
+      .limit(1);
+
+    if (staffMember.length === 0) {
+      return NextResponse.json({ error: "Staff not found" }, { status: 404 });
+    }
+
+    if (staffMember[0].status !== "active") {
+      return NextResponse.json({ error: "Staff is not active" }, { status: 400 });
+    }
+
+    const parsedDate = parseDateString(date);
+    const existing = await db
       .select({
         id: attendance.id,
-        staffId: attendance.staffId,
         checkIn: attendance.checkIn,
         checkOut: attendance.checkOut,
         status: attendance.status,
-        fullName: staff.fullName,
       })
       .from(attendance)
-      .innerJoin(staff, eq(attendance.staffId, staff.id))
-      .where(eq(attendance.id, attendanceId))
+      .where(and(eq(attendance.staffId, staffId), eq(attendance.date, parsedDate)))
       .limit(1);
 
-    if (record.length === 0) {
-      return NextResponse.json({ error: "Attendance record not found" }, { status: 404 });
-    }
+    if (existing.length > 0) {
+      const row = existing[0];
 
-    const row = record[0];
+      if (row.status === "leave") {
+        return NextResponse.json({ error: "Already marked as leave" }, { status: 400 });
+      }
 
-    if (!row.checkIn || row.checkOut) {
-      return NextResponse.json(
-        { error: "Only missing checkout records can be marked as leave" },
-        { status: 400 }
+      if (row.checkIn || row.checkOut || !["absent"].includes(row.status)) {
+        return NextResponse.json(
+          { error: "Only absent staff can be marked as leave" },
+          { status: 400 }
+        );
+      }
+
+      await db.update(attendance).set({ status: "leave" }).where(eq(attendance.id, row.id));
+
+      await db.insert(attendanceLogs).values({
+        attendanceId: row.id,
+        staffId,
+        action: "manual_edit",
+        performedBy: performedBy ?? undefined,
+        reason: `Marked as leave: ${reason}`,
+      });
+
+      await createAuditLog(
+        user.userId,
+        "mark_leave",
+        "attendance",
+        String(row.id),
+        `${staffMember[0].fullName} marked as leave - ${reason}`
       );
+
+      return NextResponse.json({ success: true, message: "Marked as leave day" });
     }
 
-    if (row.status === "leave") {
-      return NextResponse.json({ error: "Already marked as leave" }, { status: 400 });
-    }
+    const result = await db.insert(attendance).values({
+      staffId,
+      date: parsedDate,
+      status: "leave",
+      manual: true,
+      createdBy: performedBy ?? undefined,
+    });
 
-    await db
-      .update(attendance)
-      .set({ status: "leave" })
-      .where(eq(attendance.id, attendanceId));
-
-    const performedBy = await resolveUserIdForDb(user.userId, user.email);
+    const newAttendanceId = result[0].insertId;
 
     await db.insert(attendanceLogs).values({
-      attendanceId,
-      staffId: row.staffId,
+      attendanceId: newAttendanceId,
+      staffId,
       action: "manual_edit",
       performedBy: performedBy ?? undefined,
       reason: `Marked as leave: ${reason}`,
@@ -74,8 +172,8 @@ export async function POST(request: NextRequest) {
       user.userId,
       "mark_leave",
       "attendance",
-      String(attendanceId),
-      `${row.fullName} marked as leave - ${reason}`
+      String(newAttendanceId),
+      `${staffMember[0].fullName} marked as leave - ${reason}`
     );
 
     return NextResponse.json({ success: true, message: "Marked as leave day" });

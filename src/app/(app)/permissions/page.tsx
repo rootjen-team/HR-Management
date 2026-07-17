@@ -16,6 +16,7 @@ import {
   type PermissionGroup,
   type RoleName,
 } from "@/lib/permissions";
+import { PageHeader } from "@/components/layout/page-header";
 
 interface PermissionsData {
   groups: PermissionGroup[];
@@ -124,14 +125,11 @@ export default function PermissionsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Role Permissions</h1>
-        <p className="text-muted-foreground">
-          Control what Admin and Manager roles can view, create, edit, and delete.
-          Changes apply after users log in again.
-        </p>
-      </div>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader
+        title="Role Permissions"
+        description="Control what Admin and Manager roles can view, create, edit, and delete. Changes apply after users log in again."
+      />
 
       <Card>
         <CardHeader>

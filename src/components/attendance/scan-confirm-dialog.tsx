@@ -59,25 +59,43 @@ function PressButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex w-[7.5rem] flex-col items-center gap-2 disabled:cursor-not-allowed disabled:opacity-45"
+      className={cn(
+        "flex w-[7.5rem] flex-col items-center gap-2 transition-all duration-200",
+        "disabled:cursor-not-allowed disabled:opacity-45",
+        !selected && !disabled && "opacity-40 hover:opacity-70",
+      )}
     >
       <span
         className={cn(
-          "flex h-[7.5rem] w-[7.5rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 transition-all duration-150",
-          "shadow-[0_5px_0_0_rgba(0,0,0,0.18)] active:shadow-[0_1px_0_0_rgba(0,0,0,0.18)] active:translate-y-1",
+          "flex h-[7.5rem] w-[7.5rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 transition-all duration-200",
           tone === "in"
             ? selected
-              ? "border-green-600 bg-green-500 text-white shadow-green-800/40"
-              : "border-green-700/30 bg-green-500/90 text-white hover:bg-green-500"
+              ? cn(
+                  "border-green-600 bg-green-500 text-white",
+                  "shadow-[0_5px_0_0_rgba(21,128,61,0.55)]",
+                  "hover:bg-green-400 hover:shadow-[0_6px_0_0_rgba(21,128,61,0.55)] hover:-translate-y-0.5",
+                  "active:shadow-[0_1px_0_0_rgba(21,128,61,0.55)] active:translate-y-1",
+                  "ring-2 ring-green-500 ring-offset-2 ring-offset-background",
+                )
+              : cn(
+                  "border-green-700/20 bg-green-500/25 text-green-700/70",
+                  "shadow-none dark:text-green-300/60",
+                )
             : selected
-              ? "border-amber-600 bg-amber-500 text-white shadow-amber-800/40"
-              : "border-amber-700/30 bg-amber-500/90 text-white hover:bg-amber-500",
-          selected && "ring-2 ring-offset-2 ring-offset-background",
-          selected && tone === "in" && "ring-green-500",
-          selected && tone === "out" && "ring-amber-500",
+              ? cn(
+                  "border-amber-600 bg-amber-500 text-white",
+                  "shadow-[0_5px_0_0_rgba(180,83,9,0.55)]",
+                  "hover:bg-amber-400 hover:shadow-[0_6px_0_0_rgba(180,83,9,0.55)] hover:-translate-y-0.5",
+                  "active:shadow-[0_1px_0_0_rgba(180,83,9,0.55)] active:translate-y-1",
+                  "ring-2 ring-amber-500 ring-offset-2 ring-offset-background",
+                )
+              : cn(
+                  "border-amber-700/20 bg-amber-500/25 text-amber-800/70",
+                  "shadow-none dark:text-amber-300/60",
+                ),
         )}
       >
-        <Icon className="h-8 w-8" strokeWidth={2.25} />
+        <Icon className={cn("h-8 w-8", selected ? "opacity-100" : "opacity-80")} strokeWidth={2.25} />
         <span className="text-xs font-bold uppercase tracking-wide">{label}</span>
       </span>
     </button>
