@@ -1,20 +1,31 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Html5Qrcode } from "html5-qrcode";
-import { LogIn, LogOut, Camera, CameraOff, ImagePlus } from "lucide-react";
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
+import { LogIn, LogOut, Camera, CameraOff, ScanLine, Images } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ScanAlertDialog } from "@/components/attendance/scan-alert-dialog";
+import { PhotoCropDialog } from "@/components/attendance/photo-crop-dialog";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import {
+  decodeQrFromCanvas,
+  decodeQrFromImageFile,
+  isMobileDevice,
+  loadImageFromFile,
+  pickRearCameraId,
+} from "@/lib/qr-decode";
 
 export default function AttendancePage() {
   const [scanType, setScanType] = useState<"check_in" | "check_out">("check_in");
   const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [cropBeforeScan, setCropBeforeScan] = useState(false);
+  const [cropDialogOpen, setCropDialogOpen] = useState(false);
+  const [cropImageUrl, setCropImageUrl] = useState<string | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
   const [alertTitle, setAlertTitle] = useState("");
   const [alertMessage, setAlertMessage] = useState("");
@@ -27,15 +38,27 @@ export default function AttendancePage() {
   } | null>(null);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const processingRef = useRef(false);
   const lastScanRef = useRef<{ id: string; at: number } | null>(null);
   const pausedRef = useRef(false);
   const scanTypeRef = useRef(scanType);
+  const cropObjectUrlRef = useRef<string | null>(null);
+  const pendingGalleryFileRef = useRef<File | null>(null);
 
   useEffect(() => {
     scanTypeRef.current = scanType;
   }, [scanType]);
+
+  const clearCropPreview = () => {
+    if (cropObjectUrlRef.current) {
+      URL.revokeObjectURL(cropObjectUrlRef.current);
+      cropObjectUrlRef.current = null;
+    }
+    setCropImageUrl(null);
+    pendingGalleryFileRef.current = null;
+  };
 
   const showAlert = (title: string, message: string, variant: "success" | "error" = "error") => {
     setAlertTitle(title);
@@ -51,57 +74,12 @@ export default function AttendancePage() {
     lastScanRef.current = null;
   };
 
-  const startScanner = async () => {
-    if (!window.isSecureContext) {
-      toast({
-        title: "Secure connection required",
-        description: "Camera access only works over HTTPS. Use the photo scanner below or open this site securely.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      toast({
-        title: "Camera unavailable",
-        description: "This browser does not support direct camera scanning. Use the photo scanner below.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    let scanner: Html5Qrcode | null = null;
-
-    try {
-      scanner = new Html5Qrcode("qr-reader");
-      scannerRef.current = scanner;
-
-      await scanner.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        async (decodedText) => {
-          await handleScan(decodedText);
-        },
-        () => {}
-      );
-      setScanning(true);
-    } catch (error) {
-      scannerRef.current = null;
-      try {
-        await scanner?.clear();
-      } catch {}
-
-      const message = error instanceof Error ? error.message.toLowerCase() : "";
-      const permissionDenied = message.includes("notallowed") || message.includes("permission");
-      toast({
-        title: permissionDenied ? "Camera permission needed" : "Camera unavailable",
-        description: permissionDenied
-          ? "Allow camera access for this site in your browser settings, or use the photo scanner below."
-          : "Could not start the rear camera. Close other camera apps and try again, or use the photo scanner below.",
-        variant: "destructive",
-      });
-    }
-  };
+  const createScanner = () =>
+    new Html5Qrcode("qr-reader", {
+      useBarCodeDetectorIfSupported: true,
+      formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+      verbose: false,
+    });
 
   const stopScanner = async () => {
     const scanner = scannerRef.current;
@@ -117,27 +95,136 @@ export default function AttendancePage() {
     setScanning(false);
   };
 
-  const scanPhoto = async (file: File) => {
+  const openNativeCameraPicker = () => {
+    cameraInputRef.current?.click();
+  };
+
+  const suggestNativeScanner = () => {
+    toast({
+      title: "Try phone camera instead",
+      description: "Tap Scan QR Code to use your device camera. This works like Google Lens on Android and iPhone.",
+    });
+    openNativeCameraPicker();
+  };
+
+  const startScanner = async () => {
+    if (!window.isSecureContext) {
+      toast({
+        title: "Secure connection required",
+        description: "Live camera needs HTTPS. Use Scan QR Code below for direct camera access.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      suggestNativeScanner();
+      return;
+    }
+
+    let scanner: Html5Qrcode | null = null;
+
+    try {
+      await stopScanner();
+      scanner = createScanner();
+      scannerRef.current = scanner;
+
+      const rearCameraId = await pickRearCameraId();
+      const cameraConfig = rearCameraId ?? { facingMode: { ideal: "environment" } };
+
+      await scanner.start(
+        cameraConfig,
+        {
+          fps: 10,
+          qrbox: (viewfinderWidth, viewfinderHeight) => {
+            const edge = Math.min(viewfinderWidth, viewfinderHeight) * 0.7;
+            return { width: edge, height: edge };
+          },
+          aspectRatio: 1,
+        },
+        async (decodedText) => {
+          await handleScan(decodedText);
+        },
+        () => {}
+      );
+      setScanning(true);
+    } catch (error) {
+      scannerRef.current = null;
+      try {
+        await scanner?.clear();
+      } catch {}
+
+      const message = error instanceof Error ? error.message.toLowerCase() : "";
+      const permissionDenied =
+        message.includes("notallowed") ||
+        message.includes("permission") ||
+        message.includes("denied");
+
+      toast({
+        title: permissionDenied ? "Camera permission needed" : "Live camera unavailable",
+        description: permissionDenied
+          ? "Allow camera for this site in browser settings, or use Scan QR Code for direct access."
+          : "Close other camera apps and try again, or use Scan QR Code below.",
+        variant: "destructive",
+      });
+
+      if (isMobileDevice()) {
+        suggestNativeScanner();
+      }
+    }
+  };
+
+  const decodeAndHandle = async (decode: () => Promise<string>) => {
     if (processingRef.current || pausedRef.current) return;
 
-    // A page cannot access Chrome's Google Lens, but the native file picker can
-    // open the device camera (or photo library) on both Android and iOS.
-    // Release a live stream first so mobile browsers do not reject the picker.
     await stopScanner();
-    const scanner = new Html5Qrcode("qr-reader");
     try {
-      const decodedText = await scanner.scanFile(file, true);
+      const decodedText = await decode();
       await handleScan(decodedText);
     } catch {
       toast({
         title: "QR code not found",
-        description: "Choose a clearer photo that includes one complete QR code.",
+        description: "Use a clearer photo with one complete QR code, or try cropping to the QR area.",
         variant: "destructive",
       });
-    } finally {
-      try {
-        await scanner.clear();
-      } catch {}
+    }
+  };
+
+  const scanPhotoFile = async (file: File, forceCrop?: boolean) => {
+    if (processingRef.current || pausedRef.current) return;
+
+    const shouldCrop = forceCrop ?? cropBeforeScan;
+    if (shouldCrop) {
+      clearCropPreview();
+      const objectUrl = await loadImageFromFile(file);
+      cropObjectUrlRef.current = objectUrl;
+      pendingGalleryFileRef.current = file;
+      setCropImageUrl(objectUrl);
+      setCropDialogOpen(true);
+      return;
+    }
+
+    await decodeAndHandle(() => decodeQrFromImageFile(file));
+  };
+
+  const handleCropConfirm = async (canvas: HTMLCanvasElement) => {
+    setCropDialogOpen(false);
+    clearCropPreview();
+    await decodeAndHandle(() => decodeQrFromCanvas(canvas));
+  };
+
+  const handleCropCancel = () => {
+    setCropDialogOpen(false);
+    clearCropPreview();
+  };
+
+  const handleCropScanFull = async () => {
+    const pendingFile = pendingGalleryFileRef.current;
+    setCropDialogOpen(false);
+    clearCropPreview();
+
+    if (pendingFile) {
+      await decodeAndHandle(() => decodeQrFromImageFile(pendingFile));
     }
   };
 
@@ -197,6 +284,7 @@ export default function AttendancePage() {
   useEffect(() => {
     return () => {
       stopScanner();
+      clearCropPreview();
     };
   }, []);
 
@@ -236,30 +324,8 @@ export default function AttendancePage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div id="qr-reader" className="w-full rounded-lg overflow-hidden relative">
-            {processing && (
-              <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/70">
-                <LoadingSpinner useLogo label="Processing scan..." />
-              </div>
-            )}
-          </div>
-
-          <div className="flex gap-4">
-            {!scanning ? (
-              <Button onClick={startScanner} className="flex-1">
-                <Camera className="h-4 w-4 mr-2" />
-                Start Scanner
-              </Button>
-            ) : (
-              <Button onClick={stopScanner} variant="destructive" className="flex-1">
-                <CameraOff className="h-4 w-4 mr-2" />
-                Stop Scanner
-              </Button>
-            )}
-          </div>
-
           <input
-            ref={fileInputRef}
+            ref={cameraInputRef}
             type="file"
             accept="image/*"
             capture="environment"
@@ -267,22 +333,85 @@ export default function AttendancePage() {
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
-              if (file) void scanPhoto(file);
+              if (file) void scanPhotoFile(file, false);
             }}
           />
+          <input
+            ref={galleryInputRef}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void scanPhotoFile(file);
+            }}
+          />
+
           <Button
             type="button"
-            variant="outline"
-            className="w-full"
+            className="w-full h-12 text-base"
             disabled={processing}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={openNativeCameraPicker}
           >
-            <ImagePlus className="h-4 w-4 mr-2" />
-            Scan QR from Camera or Photo
+            <ScanLine className="h-5 w-5 mr-2" />
+            Scan QR Code
           </Button>
-          <p className="text-xs text-muted-foreground">
-            Works on Android and iPhone even when direct browser camera access is unavailable.
+          <p className="text-xs text-muted-foreground -mt-2">
+            Direct access on Android and iPhone — opens your device camera or photo picker, similar to Google Lens in Chrome.
           </p>
+
+          <div id="qr-reader" className="w-full rounded-lg overflow-hidden relative min-h-[12rem] bg-muted/30">
+            {!scanning && (
+              <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground">
+                Use Scan QR Code above, or start the live scanner below.
+              </div>
+            )}
+            {processing && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/70">
+                <LoadingSpinner useLogo label="Processing scan..." />
+              </div>
+            )}
+          </div>
+
+          <div className="flex gap-3">
+            {!scanning ? (
+              <Button onClick={startScanner} variant="outline" className="flex-1">
+                <Camera className="h-4 w-4 mr-2" />
+                Live Scanner
+              </Button>
+            ) : (
+              <Button onClick={stopScanner} variant="destructive" className="flex-1">
+                <CameraOff className="h-4 w-4 mr-2" />
+                Stop Live Scanner
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1"
+              disabled={processing}
+              onClick={() => galleryInputRef.current?.click()}
+            >
+              <Images className="h-4 w-4 mr-2" />
+              From Gallery
+            </Button>
+          </div>
+
+          <label className="flex items-start gap-3 rounded-md border p-3 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={cropBeforeScan}
+              onChange={(event) => setCropBeforeScan(event.target.checked)}
+            />
+            <span>
+              <span className="font-medium block">Crop photo before scan (optional)</span>
+              <span className="text-muted-foreground">
+                When choosing from gallery, drag a box over the QR code for better results on blurry photos.
+              </span>
+            </span>
+          </label>
 
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">Or enter Staff UUID or Employee No manually:</p>
@@ -319,6 +448,14 @@ export default function AttendancePage() {
           </CardContent>
         </Card>
       )}
+
+      <PhotoCropDialog
+        open={cropDialogOpen}
+        imageUrl={cropImageUrl}
+        onCancel={handleCropCancel}
+        onScanFull={handleCropScanFull}
+        onConfirm={handleCropConfirm}
+      />
 
       <ScanAlertDialog
         open={alertOpen}
