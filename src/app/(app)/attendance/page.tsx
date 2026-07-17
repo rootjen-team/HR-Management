@@ -1,35 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
-import { LogIn, LogOut, Camera, CameraOff, ScanLine, Images } from "lucide-react";
+import { Html5Qrcode } from "html5-qrcode";
+import { LogIn, LogOut, Camera, CameraOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ScanAlertDialog } from "@/components/attendance/scan-alert-dialog";
-import { PhotoCropDialog } from "@/components/attendance/photo-crop-dialog";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import {
-  decodeQrFromCanvas,
-  decodeQrFromImageFile,
-  isMobileDevice,
-  loadImageFromFile,
-  pickRearCameraId,
-} from "@/lib/qr-decode";
 
 export default function AttendancePage() {
-  const [scanType, setScanType] = useState<"check_in" | "check_out">("check_in");
+  const [scanType, setScanType] = useState<"check_in" | "check_out">(
+    "check_in",
+  );
   const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
-  const [cropBeforeScan, setCropBeforeScan] = useState(false);
-  const [cropDialogOpen, setCropDialogOpen] = useState(false);
-  const [cropImageUrl, setCropImageUrl] = useState<string | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
   const [alertTitle, setAlertTitle] = useState("");
   const [alertMessage, setAlertMessage] = useState("");
-  const [alertVariant, setAlertVariant] = useState<"success" | "error">("error");
+  const [alertVariant, setAlertVariant] = useState<"success" | "error">(
+    "error",
+  );
   const [lastResult, setLastResult] = useState<{
     success: boolean;
     message: string;
@@ -38,29 +31,16 @@ export default function AttendancePage() {
   } | null>(null);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
-  const cameraInputRef = useRef<HTMLInputElement | null>(null);
-  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
   const processingRef = useRef(false);
   const lastScanRef = useRef<{ id: string; at: number } | null>(null);
   const pausedRef = useRef(false);
-  const scanTypeRef = useRef(scanType);
-  const cropObjectUrlRef = useRef<string | null>(null);
-  const pendingGalleryFileRef = useRef<File | null>(null);
 
-  useEffect(() => {
-    scanTypeRef.current = scanType;
-  }, [scanType]);
-
-  const clearCropPreview = () => {
-    if (cropObjectUrlRef.current) {
-      URL.revokeObjectURL(cropObjectUrlRef.current);
-      cropObjectUrlRef.current = null;
-    }
-    setCropImageUrl(null);
-    pendingGalleryFileRef.current = null;
-  };
-
-  const showAlert = (title: string, message: string, variant: "success" | "error" = "error") => {
+  const showAlert = (
+    title: string,
+    message: string,
+    variant: "success" | "error" = "error",
+  ) => {
     setAlertTitle(title);
     setAlertMessage(message);
     setAlertVariant(variant);
@@ -74,157 +54,38 @@ export default function AttendancePage() {
     lastScanRef.current = null;
   };
 
-  const createScanner = () =>
-    new Html5Qrcode("qr-reader", {
-      useBarCodeDetectorIfSupported: true,
-      formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-      verbose: false,
-    });
-
-  const stopScanner = async () => {
-    const scanner = scannerRef.current;
-    scannerRef.current = null;
-    if (scanner) {
-      try {
-        await scanner.stop();
-      } catch {}
-      try {
-        await scanner.clear();
-      } catch {}
-    }
-    setScanning(false);
-  };
-
-  const openNativeCameraPicker = () => {
-    cameraInputRef.current?.click();
-  };
-
-  const suggestNativeScanner = () => {
-    toast({
-      title: "Try phone camera instead",
-      description: "Tap Scan QR Code to use your device camera. This works like Google Lens on Android and iPhone.",
-    });
-    openNativeCameraPicker();
-  };
-
   const startScanner = async () => {
-    if (!window.isSecureContext) {
-      toast({
-        title: "Secure connection required",
-        description: "Live camera needs HTTPS. Use Scan QR Code below for direct camera access.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      suggestNativeScanner();
-      return;
-    }
-
-    let scanner: Html5Qrcode | null = null;
-
     try {
-      await stopScanner();
-      scanner = createScanner();
+      const scanner = new Html5Qrcode("qr-reader");
       scannerRef.current = scanner;
 
-      const rearCameraId = await pickRearCameraId();
-      const cameraConfig = rearCameraId ?? { facingMode: { ideal: "environment" } };
-
       await scanner.start(
-        cameraConfig,
-        {
-          fps: 10,
-          qrbox: (viewfinderWidth, viewfinderHeight) => {
-            const edge = Math.min(viewfinderWidth, viewfinderHeight) * 0.7;
-            return { width: edge, height: edge };
-          },
-          aspectRatio: 1,
-        },
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 250, height: 250 } },
         async (decodedText) => {
           await handleScan(decodedText);
         },
-        () => {}
+        () => {},
       );
       setScanning(true);
-    } catch (error) {
-      scannerRef.current = null;
-      try {
-        await scanner?.clear();
-      } catch {}
-
-      const message = error instanceof Error ? error.message.toLowerCase() : "";
-      const permissionDenied =
-        message.includes("notallowed") ||
-        message.includes("permission") ||
-        message.includes("denied");
-
-      toast({
-        title: permissionDenied ? "Camera permission needed" : "Live camera unavailable",
-        description: permissionDenied
-          ? "Allow camera for this site in browser settings, or use Scan QR Code for direct access."
-          : "Close other camera apps and try again, or use Scan QR Code below.",
-        variant: "destructive",
-      });
-
-      if (isMobileDevice()) {
-        suggestNativeScanner();
-      }
-    }
-  };
-
-  const decodeAndHandle = async (decode: () => Promise<string>) => {
-    if (processingRef.current || pausedRef.current) return;
-
-    await stopScanner();
-    try {
-      const decodedText = await decode();
-      await handleScan(decodedText);
     } catch {
       toast({
-        title: "QR code not found",
-        description: "Use a clearer photo with one complete QR code, or try cropping to the QR area.",
+        title: "Camera Error",
+        description:
+          "Could not access camera. Please allow camera permissions.",
+
         variant: "destructive",
       });
     }
   };
 
-  const scanPhotoFile = async (file: File, forceCrop?: boolean) => {
-    if (processingRef.current || pausedRef.current) return;
-
-    const shouldCrop = forceCrop ?? cropBeforeScan;
-    if (shouldCrop) {
-      clearCropPreview();
-      const objectUrl = await loadImageFromFile(file);
-      cropObjectUrlRef.current = objectUrl;
-      pendingGalleryFileRef.current = file;
-      setCropImageUrl(objectUrl);
-      setCropDialogOpen(true);
-      return;
-    }
-
-    await decodeAndHandle(() => decodeQrFromImageFile(file));
-  };
-
-  const handleCropConfirm = async (canvas: HTMLCanvasElement) => {
-    setCropDialogOpen(false);
-    clearCropPreview();
-    await decodeAndHandle(() => decodeQrFromCanvas(canvas));
-  };
-
-  const handleCropCancel = () => {
-    setCropDialogOpen(false);
-    clearCropPreview();
-  };
-
-  const handleCropScanFull = async () => {
-    const pendingFile = pendingGalleryFileRef.current;
-    setCropDialogOpen(false);
-    clearCropPreview();
-
-    if (pendingFile) {
-      await decodeAndHandle(() => decodeQrFromImageFile(pendingFile));
+  const stopScanner = async () => {
+    if (scannerRef.current) {
+      try {
+        await scannerRef.current.stop();
+        scannerRef.current = null;
+      } catch {}
+      setScanning(false);
     }
   };
 
@@ -248,10 +109,15 @@ export default function AttendancePage() {
       const res = await fetch("/api/attendance/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ staffId, type: scanTypeRef.current }),
+        body: JSON.stringify({ staffId, type: scanType }),
       });
 
-      let result: { message?: string; error?: string; staffName?: string; time?: string } = {};
+      let result: {
+        message?: string;
+        error?: string;
+        staffName?: string;
+        time?: string;
+      } = {};
       const text = await res.text();
       try {
         result = text ? JSON.parse(text) : {};
@@ -259,7 +125,9 @@ export default function AttendancePage() {
         result = { error: "Server error - please try again" };
       }
 
-      const message = res.ok ? result.message || "Success" : result.error || "Scan failed";
+      const message = res.ok
+        ? result.message || "Success"
+        : result.error || "Scan failed";
 
       setLastResult({
         success: res.ok,
@@ -284,7 +152,6 @@ export default function AttendancePage() {
   useEffect(() => {
     return () => {
       stopScanner();
-      clearCropPreview();
     };
   }, []);
 
@@ -292,7 +159,9 @@ export default function AttendancePage() {
     <div className="space-y-6 max-w-2xl mx-auto">
       <div>
         <h1 className="text-3xl font-bold">QR Attendance</h1>
-        <p className="text-muted-foreground">Scan staff QR codes for check-in/check-out</p>
+        <p className="text-muted-foreground">
+          Scan staff QR codes for check-in/check-out
+        </p>
       </div>
 
       <div className="flex gap-4">
@@ -317,56 +186,19 @@ export default function AttendancePage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center justify-between">
-            <span>Scanner - {scanType === "check_in" ? "Check In" : "Check Out"}</span>
+            <span>
+              Scanner - {scanType === "check_in" ? "Check In" : "Check Out"}
+            </span>
             <Badge variant={scanType === "check_in" ? "success" : "warning"}>
               {scanType === "check_in" ? "Check In Mode" : "Check Out Mode"}
             </Badge>
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <input
-            ref={cameraInputRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="sr-only"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void scanPhotoFile(file, false);
-            }}
-          />
-          <input
-            ref={galleryInputRef}
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void scanPhotoFile(file);
-            }}
-          />
-
-          <Button
-            type="button"
-            className="w-full h-12 text-base"
-            disabled={processing}
-            onClick={openNativeCameraPicker}
+          <div
+            id="qr-reader"
+            className="w-full rounded-lg overflow-hidden relative"
           >
-            <ScanLine className="h-5 w-5 mr-2" />
-            Scan QR Code
-          </Button>
-          <p className="text-xs text-muted-foreground -mt-2">
-            Direct access on Android and iPhone — opens your device camera or photo picker, similar to Google Lens in Chrome.
-          </p>
-
-          <div id="qr-reader" className="w-full rounded-lg overflow-hidden relative min-h-[12rem] bg-muted/30">
-            {!scanning && (
-              <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground">
-                Use Scan QR Code above, or start the live scanner below.
-              </div>
-            )}
             {processing && (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/70">
                 <LoadingSpinner useLogo label="Processing scan..." />
@@ -374,51 +206,34 @@ export default function AttendancePage() {
             )}
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex gap-4">
             {!scanning ? (
-              <Button onClick={startScanner} variant="outline" className="flex-1">
+              <Button onClick={startScanner} className="flex-1">
                 <Camera className="h-4 w-4 mr-2" />
-                Live Scanner
+                Start Scanner
               </Button>
             ) : (
-              <Button onClick={stopScanner} variant="destructive" className="flex-1">
+              <Button
+                onClick={stopScanner}
+                variant="destructive"
+                className="flex-1"
+              >
                 <CameraOff className="h-4 w-4 mr-2" />
-                Stop Live Scanner
+                Stop Scanner
               </Button>
             )}
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1"
-              disabled={processing}
-              onClick={() => galleryInputRef.current?.click()}
-            >
-              <Images className="h-4 w-4 mr-2" />
-              From Gallery
-            </Button>
           </div>
 
-          <label className="flex items-start gap-3 rounded-md border p-3 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={cropBeforeScan}
-              onChange={(event) => setCropBeforeScan(event.target.checked)}
-            />
-            <span>
-              <span className="font-medium block">Crop photo before scan (optional)</span>
-              <span className="text-muted-foreground">
-                When choosing from gallery, drag a box over the QR code for better results on blurry photos.
-              </span>
-            </span>
-          </label>
-
           <div className="space-y-2">
-            <p className="text-sm text-muted-foreground">Or enter Staff UUID or Employee No manually:</p>
+            <p className="text-sm text-muted-foreground">
+              Or enter Staff UUID or Employee No manually:
+            </p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const input = (e.target as HTMLFormElement).elements.namedItem("staffId") as HTMLInputElement;
+                const input = (e.target as HTMLFormElement).elements.namedItem(
+                  "staffId",
+                ) as HTMLInputElement;
                 if (input.value.trim()) handleScan(input.value.trim());
               }}
               className="flex gap-2"
@@ -437,25 +252,28 @@ export default function AttendancePage() {
       </Card>
 
       {lastResult && (
-        <Card className={cn(lastResult.success ? "border-green-500" : "border-destructive")}>
+        <Card
+          className={cn(
+            lastResult.success ? "border-green-500" : "border-destructive",
+          )}
+        >
           <CardContent className="pt-6">
-            <p className={cn("font-medium", lastResult.success ? "text-green-600" : "text-destructive")}>
+            <p
+              className={cn(
+                "font-medium",
+                lastResult.success ? "text-green-600" : "text-destructive",
+              )}
+            >
               {lastResult.message}
             </p>
             {lastResult.staffName && (
-              <p className="text-sm text-muted-foreground mt-1">Staff: {lastResult.staffName}</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                Staff: {lastResult.staffName}
+              </p>
             )}
           </CardContent>
         </Card>
       )}
-
-      <PhotoCropDialog
-        open={cropDialogOpen}
-        imageUrl={cropImageUrl}
-        onCancel={handleCropCancel}
-        onScanFull={handleCropScanFull}
-        onConfirm={handleCropConfirm}
-      />
 
       <ScanAlertDialog
         open={alertOpen}
