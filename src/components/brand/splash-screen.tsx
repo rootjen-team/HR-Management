@@ -3,10 +3,16 @@
 import { useEffect } from "react";
 import { APP_SPLASH_ID } from "@/components/brand/splash-screen-static";
 
-const SPLASH_SESSION_KEY = "dine-n-me-splash-shown";
-
 function removeSplash() {
   document.getElementById(APP_SPLASH_ID)?.remove();
+}
+
+function isInstalledPwa() {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: minimal-ui)").matches ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
 }
 
 export function SplashScreen() {
@@ -14,14 +20,12 @@ export function SplashScreen() {
     const splash = document.getElementById(APP_SPLASH_ID);
     if (!splash) return;
 
-    // Service worker activation can reload the page once on first PWA open.
-    // Skip the second splash so users only see one loading screen.
-    if (sessionStorage.getItem(SPLASH_SESSION_KEY) === "1") {
+    // Installed PWA already shows Android/iOS native splash.
+    // Skip our web splash so users only see one loading screen.
+    if (isInstalledPwa()) {
       removeSplash();
       return;
     }
-
-    sessionStorage.setItem(SPLASH_SESSION_KEY, "1");
 
     const fadeTimer = window.setTimeout(() => {
       splash.classList.add("opacity-0", "pointer-events-none");

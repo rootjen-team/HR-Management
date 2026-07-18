@@ -150,6 +150,11 @@
     animation: splash-rise 0.6s ease-out 0.2s both;
   }
 
+  /* Installed PWA: skip web splash (Android/iOS already showed native splash). */
+  html.pwa-standalone #app-splash {
+    display: none !important;
+  }
+
   .qr-scanner-root video {
     width: 100% !important;
     height: auto !important;

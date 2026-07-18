@@ -22,8 +22,8 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
-      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
+      { url: "/icons/app-icon-full-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/app-icon-full-512.png", sizes: "512x512", type: "image/png" },
     ],
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
@@ -53,6 +53,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning className="bg-[#ecfdf5] dark:bg-gray-950">
       <head>
         <link rel="preload" href="/logo-spin.png" as="image" />
+        {/* Hide web splash before paint when opened as installed PWA (native splash already shown). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var s=window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: minimal-ui)").matches||!!window.navigator.standalone;if(s)document.documentElement.classList.add("pwa-standalone");}catch(e){}})();`,
+          }}
+        />
       </head>
       <body className={inter.className}>
         <SplashScreenStatic />
