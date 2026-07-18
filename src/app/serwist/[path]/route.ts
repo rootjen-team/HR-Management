@@ -7,10 +7,9 @@ const revision =
 
 export const { dynamic, dynamicParams, revalidate, generateStaticParams, GET } =
   createSerwistRoute({
-    additionalPrecacheEntries: [
-      { url: "/~offline", revision },
-      { url: "/login", revision },
-    ],
+    // Only precache the offline shell. Precaching /login (or other pages) pins
+    // old HTML → chunk hashes and breaks soft navigation after each deploy.
+    additionalPrecacheEntries: [{ url: "/~offline", revision }],
     swSrc: "src/app/sw.ts",
     useNativeEsbuild: true,
   });

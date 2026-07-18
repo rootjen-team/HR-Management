@@ -4,6 +4,7 @@ import { SWRConfig } from "swr";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/toaster";
 import { SplashScreen } from "@/components/brand/splash-screen";
+import { ChunkReloadGuard } from "@/components/chunk-reload-guard";
 import { UserActivityRevalidator } from "@/components/user-activity-revalidator";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { fetcher } from "@/lib/fetcher";
@@ -22,6 +23,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }}
     >
       <ThemeProvider>
+        <ChunkReloadGuard />
         <UserActivityRevalidator />
         <SplashScreen />
         {children}
