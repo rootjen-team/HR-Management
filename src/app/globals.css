@@ -150,13 +150,6 @@
     animation: splash-rise 0.6s ease-out 0.2s both;
   }
 
-  /* Installed app: OS splash only — never show the web splash on top of it. */
-  @media (display-mode: standalone), (display-mode: minimal-ui) {
-    #app-splash {
-      display: none !important;
-    }
-  }
-
   .qr-scanner-root video {
     width: 100% !important;
     height: auto !important;

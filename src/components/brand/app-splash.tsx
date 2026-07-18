@@ -6,24 +6,12 @@ export const APP_SPLASH_ID = "app-splash";
 
 const SPLASH_SESSION_KEY = "dine-n-me-splash-shown";
 
-function isInstalledPwa() {
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    window.matchMedia("(display-mode: minimal-ui)").matches ||
-    (window.navigator as Navigator & { standalone?: boolean }).standalone === true
-  );
-}
-
-/**
- * Web-only animated splash.
- * Installed PWA already has the OS splash — showing this again causes double loading.
- */
+/** Same animated splash for browser and installed PWA. */
 export function AppSplash() {
   const [visible, setVisible] = useState(false);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    if (isInstalledPwa()) return;
     if (sessionStorage.getItem(SPLASH_SESSION_KEY) === "1") return;
 
     sessionStorage.setItem(SPLASH_SESSION_KEY, "1");
