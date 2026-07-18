@@ -56,6 +56,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
         />
         <link rel="preload" href="/logo-spin.png" as="image" />
+        {/* Skip splash flash on revisit before body paints */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(sessionStorage.getItem("dine-n-me-splash-shown")==="1")document.documentElement.classList.add("splash-done")}catch(e){}`,
+          }}
+        />
       </head>
       <body className="font-sans antialiased">
         <AppSplash />

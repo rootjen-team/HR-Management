@@ -15,18 +15,20 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#f0fdf4",
     categories: ["business", "productivity"],
     icons: [
+      // `any` icons drive the Android OS launch splash — match web loader colors.
       {
-        src: "/icons/icon-192x192.png",
+        src: "/icons/splash-192.png",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/icon-512x512.png",
+        src: "/icons/splash-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "any",
       },
+      // Maskable icons stay as the home-screen / adaptive launcher art.
       {
         src: "/icons/icon-192x192.png",
         sizes: "192x192",
