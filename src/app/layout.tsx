@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { SplashScreenStatic } from "@/components/brand/splash-screen-static";
 import { AppSerwistProvider } from "@/components/serwist-provider";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -30,6 +31,17 @@ export const metadata: Metadata = {
     capable: true,
     statusBarStyle: "default",
     title: APP_NAME,
+    startupImage: [
+      {
+        url: "/icons/apple-splash-1170x2532.png",
+        media:
+          "(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)",
+      },
+      {
+        url: "/icons/apple-splash-1170x2532.png",
+        media: "(orientation: portrait)",
+      },
+    ],
   },
   formatDetection: {
     telephone: false,
@@ -38,8 +50,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#16a34a" },
-    { media: "(prefers-color-scheme: dark)", color: "#22c55e" },
+    { media: "(prefers-color-scheme: light)", color: "#ecfdf5" },
+    { media: "(prefers-color-scheme: dark)", color: "#052e16" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -49,8 +61,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning className="bg-[#ecfdf5] dark:bg-gray-950">
       <body className={inter.className}>
+        <SplashScreenStatic />
         <AppSerwistProvider>
           <Providers>{children}</Providers>
         </AppSerwistProvider>
