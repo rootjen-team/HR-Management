@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
-import { SplashScreenStatic } from "@/components/brand/splash-screen-static";
+import { AppSplash } from "@/components/brand/app-splash";
 import { AppSerwistProvider } from "@/components/serwist-provider";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -76,7 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preload" href="/logo-spin.png" as="image" />
       </head>
       <body className={inter.className}>
-        <SplashScreenStatic />
+        <AppSplash />
         <AppSerwistProvider>
           <Providers>{children}</Providers>
         </AppSerwistProvider>

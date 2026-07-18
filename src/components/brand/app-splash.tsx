@@ -1,10 +1,43 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
 export const APP_SPLASH_ID = "app-splash";
 
-/** Exact shared loading UI for browser and installed PWA. */
-export function SplashScreenStatic() {
+const SPLASH_SESSION_KEY = "dine-n-me-splash-shown";
+
+/**
+ * SSR + client splash owned entirely by React.
+ * Never call DOM .remove() on this node — that causes insertBefore NotFoundError
+ * when App Router reconciles the root layout after soft navigations.
+ */
+export function AppSplash() {
+  const [visible, setVisible] = useState(true);
+  const [fading, setFading] = useState(false);
+
+  useEffect(() => {
+    if (sessionStorage.getItem(SPLASH_SESSION_KEY) === "1") {
+      setVisible(false);
+      return;
+    }
+
+    sessionStorage.setItem(SPLASH_SESSION_KEY, "1");
+
+    const fadeTimer = window.setTimeout(() => setFading(true), 1700);
+    const hideTimer = window.setTimeout(() => setVisible(false), 2200);
+
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, []);
+
+  if (!visible) return null;
+
   return (
     <div
       id={APP_SPLASH_ID}
+      aria-hidden={!fading ? undefined : true}
       style={{
         position: "fixed",
         inset: 0,
@@ -15,6 +48,8 @@ export function SplashScreenStatic() {
         justifyContent: "center",
         background: "linear-gradient(to bottom right, #f0fdf4, #ecfdf5, #dcfce7)",
         transition: "opacity 500ms ease-out",
+        opacity: fading ? 0 : 1,
+        pointerEvents: fading ? "none" : "auto",
       }}
     >
       <div

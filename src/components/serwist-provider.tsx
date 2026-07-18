@@ -3,7 +3,7 @@
 import { Serwist } from "@serwist/window";
 import { useEffect } from "react";
 
-const CACHE_BUST_KEY = "dine-n-me-sw-cache-bust-v2";
+const CACHE_BUST_KEY = "dine-n-me-sw-cache-bust-v3";
 
 async function clearLegacyCaches() {
   if (!("caches" in window)) return;

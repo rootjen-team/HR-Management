@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginInput } from "@/lib/validations";
@@ -16,6 +17,7 @@ import { getDefaultRoute } from "@/lib/permissions";
 import type { RoleName } from "@/lib/permissions";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
 
   const {
@@ -51,12 +53,12 @@ export default function LoginPage() {
         return;
       }
 
-      // Hard navigate after auth so the next document/RSC load is fresh.
-      // Soft router.push can hit stale SW/chunk state → "This page couldn't load".
       const nextPath = result.user?.mustChangePassword
         ? "/change-password"
         : getDefaultRoute(result.user?.role || "admin", result.user?.permissions);
-      window.location.assign(nextPath);
+      // Soft nav keeps the SPA shell; refresh picks up the new auth cookie for RSC.
+      router.refresh();
+      router.push(nextPath);
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
     } finally {

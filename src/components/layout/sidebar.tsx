@@ -119,15 +119,7 @@ export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) 
   const NavContent = () => (
     <>
       <div className="flex h-16 items-center border-b px-4">
-        <Link
-          href={homeHref}
-          prefetch={false}
-          className="flex items-center min-w-0 py-1"
-          onClick={(event) => {
-            event.preventDefault();
-            if (pathname !== homeHref) window.location.assign(homeHref);
-          }}
-        >
+        <Link href={homeHref} className="flex items-center min-w-0 py-1">
           <Logo variant="text" size="sm" priority />
         </Link>
       </div>
@@ -141,16 +133,7 @@ export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) 
             <Link
               key={item.href}
               href={item.href}
-              // Full document navigation avoids App Router soft-nav failures
-              // caused by stale service-worker chunk/RSC caches in the installed PWA.
-              prefetch={false}
-              onClick={(event) => {
-                event.preventDefault();
-                onMobileOpenChange(false);
-                if (pathname !== item.href) {
-                  window.location.assign(item.href);
-                }
-              }}
+              onClick={() => onMobileOpenChange(false)}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                 active
@@ -169,15 +152,8 @@ export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) 
       <div className="border-t p-4 space-y-2">
         <Link
           href="/profile"
-          prefetch={false}
           className="block rounded-lg px-3 py-2 hover:bg-accent"
-          onClick={(event) => {
-            event.preventDefault();
-            onMobileOpenChange(false);
-            if (pathname !== "/profile") {
-              window.location.assign("/profile");
-            }
-          }}
+          onClick={() => onMobileOpenChange(false)}
         >
           <p className="text-sm font-medium truncate">{user.fullName}</p>
           <p className="text-xs text-muted-foreground capitalize truncate">{user.role.replace("_", " ")}</p>
@@ -212,16 +188,7 @@ export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) 
         >
           {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </Button>
-        <Link
-          href={homeHref}
-          prefetch={false}
-          className="min-w-0 flex-1 py-1"
-          onClick={(event) => {
-            event.preventDefault();
-            onMobileOpenChange(false);
-            if (pathname !== homeHref) window.location.assign(homeHref);
-          }}
-        >
+        <Link href={homeHref} className="min-w-0 flex-1 py-1" onClick={() => onMobileOpenChange(false)}>
           <Logo variant="text" size="sm" priority />
         </Link>
       </header>
