@@ -31,6 +31,27 @@ export const metadata: Metadata = {
     capable: true,
     statusBarStyle: "default",
     title: APP_NAME,
+    startupImage: [
+      {
+        url: "/icons/apple-splash-1290x2796.png",
+        media:
+          "(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)",
+      },
+      {
+        url: "/icons/apple-splash-1170x2532.png",
+        media:
+          "(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)",
+      },
+      {
+        url: "/icons/apple-splash-1080x2340.png",
+        media:
+          "(device-width: 360px) and (device-height: 780px) and (-webkit-device-pixel-ratio: 3)",
+      },
+      {
+        url: "/icons/apple-splash-1170x2532.png",
+        media: "(orientation: portrait)",
+      },
+    ],
   },
   formatDetection: {
     telephone: false,
@@ -53,12 +74,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning className="bg-[#ecfdf5] dark:bg-gray-950">
       <head>
         <link rel="preload" href="/logo-spin.png" as="image" />
-        {/* Hide web splash before paint when opened as installed PWA (native splash already shown). */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var s=window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: minimal-ui)").matches||!!window.navigator.standalone;if(s)document.documentElement.classList.add("pwa-standalone");}catch(e){}})();`,
-          }}
-        />
       </head>
       <body className={inter.className}>
         <SplashScreenStatic />

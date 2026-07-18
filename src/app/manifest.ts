@@ -11,7 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     display_override: ["standalone", "minimal-ui"],
     orientation: "portrait",
-    // Match the web splash (second.jpeg) so Android native splash blends into it
+    // Same base color as the web splash so the OS flash blends into it
     background_color: "#ecfdf5",
     theme_color: "#ecfdf5",
     categories: ["business", "productivity"],

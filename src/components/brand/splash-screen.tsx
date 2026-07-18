@@ -7,26 +7,12 @@ function removeSplash() {
   document.getElementById(APP_SPLASH_ID)?.remove();
 }
 
-function isInstalledPwa() {
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    window.matchMedia("(display-mode: minimal-ui)").matches ||
-    (window.navigator as Navigator & { standalone?: boolean }).standalone === true
-  );
-}
-
 export function SplashScreen() {
   useEffect(() => {
     const splash = document.getElementById(APP_SPLASH_ID);
     if (!splash) return;
 
-    // Installed PWA already shows Android/iOS native splash.
-    // Skip our web splash so users only see one loading screen.
-    if (isInstalledPwa()) {
-      removeSplash();
-      return;
-    }
-
+    // Same timing for browser and installed app — exact same web loading UI.
     const fadeTimer = window.setTimeout(() => {
       splash.classList.add("opacity-0", "pointer-events-none");
     }, 1700);

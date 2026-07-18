@@ -1,29 +1,42 @@
-import { cn } from "@/lib/utils";
-
 export const APP_SPLASH_ID = "app-splash";
 
+/** Exact shared loading UI for browser and installed PWA. */
 export function SplashScreenStatic() {
   return (
     <div
       id={APP_SPLASH_ID}
-      className={cn(
-        "fixed inset-0 z-[200] flex flex-col items-center justify-center",
-        "bg-gradient-to-br from-green-50 via-emerald-50 to-green-100",
-        "dark:from-gray-950 dark:via-gray-900 dark:to-emerald-950/30",
-        "transition-opacity duration-500 ease-out"
-      )}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 200,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "linear-gradient(to bottom right, #f0fdf4, #ecfdf5, #dcfce7)",
+        transition: "opacity 500ms ease-out",
+      }}
     >
-      <div className="relative flex items-center justify-center" style={{ width: 112, height: 112 }}>
+      <div
+        className="relative flex items-center justify-center"
+        style={{ width: 112, height: 112 }}
+      >
         <div
-          className="absolute inset-0 rounded-full bg-primary/10 logo-loader-glow"
+          className="absolute inset-0 rounded-full logo-loader-glow"
+          style={{ backgroundColor: "rgba(22, 163, 74, 0.1)" }}
           aria-hidden
         />
         <div className="absolute inset-0 rounded-full logo-loader-ring-slow p-[3px]" aria-hidden>
-          <div className="h-full w-full rounded-full border border-primary/20 border-dashed" />
+          <div
+            className="h-full w-full rounded-full border border-dashed"
+            style={{ borderColor: "rgba(22, 163, 74, 0.2)" }}
+          />
         </div>
         <div className="absolute inset-0 rounded-full logo-loader-ring p-1" aria-hidden />
-        <div className="relative z-10 logo-loader-logo rounded-full bg-background/80 p-1 shadow-sm">
-          {/* Plain img so the logo paints immediately on PWA cold start */}
+        <div
+          className="relative z-10 logo-loader-logo rounded-full p-1 shadow-sm"
+          style={{ backgroundColor: "rgba(255, 255, 255, 0.8)" }}
+        >
           <img
             src="/logo-spin.png"
             alt="Dine n Me"
@@ -37,11 +50,28 @@ export function SplashScreenStatic() {
         </div>
       </div>
 
-      <div className="mt-8 text-center splash-text-enter">
-        <p className="text-xl font-semibold tracking-wide text-green-800 dark:text-green-300">
+      <div className="splash-text-enter" style={{ marginTop: 32, textAlign: "center" }}>
+        <p
+          style={{
+            fontSize: 20,
+            fontWeight: 600,
+            letterSpacing: "0.025em",
+            color: "#166534",
+            margin: 0,
+          }}
+        >
           Dine n Me
         </p>
-        <p className="mt-1.5 text-sm text-muted-foreground">Loading attendance system...</p>
+        <p
+          style={{
+            marginTop: 6,
+            fontSize: 14,
+            color: "#737373",
+            marginBottom: 0,
+          }}
+        >
+          Loading attendance system...
+        </p>
       </div>
     </div>
   );
