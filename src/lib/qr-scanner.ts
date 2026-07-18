@@ -14,28 +14,33 @@ function isBackCamera(label: string): boolean {
   return /back|rear|environment|trás|arrière/i.test(label);
 }
 
-export async function resolveCameraConfig(
+/** Prefer facingMode so start() is the only getUserMedia call on first open. */
+export function getDefaultCameraConfig(): CameraConfig {
+  return {
+    facingMode: { ideal: "environment" },
+  };
+}
+
+/**
+ * Enumerate cameras by device id. Only use after a scanner session has already
+ * been granted permission, or as a fallback when facingMode constraints fail.
+ */
+export async function resolveCameraDeviceId(
   Html5QrcodeClass: typeof Html5Qrcode,
-): Promise<CameraConfig> {
-  try {
-    const cameras = await Html5QrcodeClass.getCameras();
-    if (cameras.length === 0) {
-      throw new Error("No camera found on this device.");
-    }
-
-    const backCamera = cameras.find((camera) => isBackCamera(camera.label));
-    if (backCamera) return backCamera.id;
-
-    if (cameras.length > 1) {
-      return cameras[cameras.length - 1].id;
-    }
-
-    return cameras[0].id;
-  } catch {
-    return {
-      facingMode: { ideal: "environment" },
-    };
+): Promise<string> {
+  const cameras = await Html5QrcodeClass.getCameras();
+  if (cameras.length === 0) {
+    throw new Error("No camera found on this device.");
   }
+
+  const backCamera = cameras.find((camera) => isBackCamera(camera.label));
+  if (backCamera) return backCamera.id;
+
+  if (cameras.length > 1) {
+    return cameras[cameras.length - 1].id;
+  }
+
+  return cameras[0].id;
 }
 
 export function getScannerConfig(): {

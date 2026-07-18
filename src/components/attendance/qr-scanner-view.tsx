@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import {
   getCameraErrorMessage,
+  getDefaultCameraConfig,
   getScannerConfig,
   isCameraSupported,
-  resolveCameraConfig,
+  resolveCameraDeviceId,
 } from "@/lib/qr-scanner";
 import { toast } from "@/hooks/use-toast";
 
@@ -35,6 +36,7 @@ export function QrScannerView({
   const containerId = `qr-reader-${reactId.replace(/:/g, "")}`;
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const startingRef = useRef(false);
+  const startGenerationRef = useRef(0);
   const scanLockRef = useRef(false);
   const onScanRef = useRef(onScan);
 
@@ -44,12 +46,20 @@ export function QrScannerView({
     onScanRef.current = onScan;
   }, [onScan]);
 
+  const clearScannerContainer = useCallback(() => {
+    const container = document.getElementById(containerId);
+    if (container) {
+      container.replaceChildren();
+    }
+  }, [containerId]);
+
   const stopScanner = useCallback(async () => {
     const scanner = scannerRef.current;
     scannerRef.current = null;
     startingRef.current = false;
 
     if (!scanner) {
+      clearScannerContainer();
       setScanning(false);
       return;
     }
@@ -62,9 +72,10 @@ export function QrScannerView({
     } catch {
       // Scanner may already be stopped during unmount.
     } finally {
+      clearScannerContainer();
       setScanning(false);
     }
-  }, []);
+  }, [clearScannerContainer]);
 
   const startScanner = useCallback(async () => {
     if (startingRef.current || scannerRef.current?.isScanning) return;
@@ -79,55 +90,101 @@ export function QrScannerView({
       return;
     }
 
+    const generation = ++startGenerationRef.current;
     startingRef.current = true;
+
+    const onScanSuccess = async (decodedText: string) => {
+      if (scanLockRef.current) return;
+
+      const scanner = scannerRef.current;
+      if (!scanner?.isScanning) return;
+
+      scanLockRef.current = true;
+      scanner.pause(true);
+
+      try {
+        const outcome = await onScanRef.current(decodedText);
+        if (outcome === "success" || outcome === "failed" || outcome === "pending") {
+          await stopScanner();
+        } else if (scannerRef.current?.isScanning) {
+          scannerRef.current.resume();
+        }
+      } finally {
+        scanLockRef.current = false;
+      }
+    };
 
     try {
       const { Html5Qrcode } = await import("html5-qrcode");
       await stopScanner();
 
+      if (generation !== startGenerationRef.current) return;
+
+      clearScannerContainer();
+
       const scanner = new Html5Qrcode(containerId, { verbose: false });
       scannerRef.current = scanner;
 
-      const cameraConfig = await resolveCameraConfig(Html5Qrcode);
+      const scannerConfig = getScannerConfig();
 
-      await scanner.start(
-        cameraConfig,
-        getScannerConfig(),
-        async (decodedText) => {
-          if (scanLockRef.current) return;
+      try {
+        await scanner.start(
+          getDefaultCameraConfig(),
+          scannerConfig,
+          onScanSuccess,
+          () => {},
+        );
+      } catch (error) {
+        const isOverconstrained =
+          error instanceof DOMException && error.name === "OverconstrainedError";
 
-          const scanner = scannerRef.current;
-          if (!scanner?.isScanning) return;
+        if (!isOverconstrained) {
+          throw error;
+        }
 
-          scanLockRef.current = true;
-          scanner.pause(true);
+        await stopScanner();
+        if (generation !== startGenerationRef.current) return;
 
-          try {
-            const outcome = await onScanRef.current(decodedText);
-            if (outcome === "success" || outcome === "failed" || outcome === "pending") {
-              await stopScanner();
-            } else if (scannerRef.current?.isScanning) {
-              scannerRef.current.resume();
-            }
-          } finally {
-            scanLockRef.current = false;
-          }
-        },
-        () => {},
-      );
+        clearScannerContainer();
+
+        const fallbackScanner = new Html5Qrcode(containerId, { verbose: false });
+        scannerRef.current = fallbackScanner;
+
+        const deviceId = await resolveCameraDeviceId(Html5Qrcode);
+        if (generation !== startGenerationRef.current) {
+          await stopScanner();
+          return;
+        }
+
+        await fallbackScanner.start(
+          deviceId,
+          scannerConfig,
+          onScanSuccess,
+          () => {},
+        );
+      }
+
+      if (generation !== startGenerationRef.current) {
+        await stopScanner();
+        return;
+      }
 
       setScanning(true);
     } catch (error) {
-      await stopScanner();
-      toast({
-        title: "Camera Error",
-        description: getCameraErrorMessage(error),
-        variant: "destructive",
-      });
+      if (generation === startGenerationRef.current) {
+        await stopScanner();
+        toast({
+          title: "Camera Error",
+          description: getCameraErrorMessage(error),
+          variant: "destructive",
+        });
+      }
     } finally {
-      startingRef.current = false;
+      if (generation === startGenerationRef.current) {
+        startingRef.current = false;
+      }
     }
-  }, [containerId, stopScanner]);
+  }, [clearScannerContainer, containerId, stopScanner]);
 
   useEffect(() => {
     return () => {

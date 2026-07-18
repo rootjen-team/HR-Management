@@ -158,6 +158,11 @@
     border-radius: 0.5rem;
   }
 
+  /* Safety net if html5-qrcode leaves an orphan preview on first permission grant. */
+  .qr-scanner-root video:not(:first-of-type) {
+    display: none !important;
+  }
+
   .qr-scanner-root {
     position: relative;
     z-index: 1;
