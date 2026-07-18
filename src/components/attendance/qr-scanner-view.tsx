@@ -10,6 +10,7 @@ import {
   getDefaultCameraConfig,
   getScannerConfig,
   isCameraSupported,
+  preloadHtml5Qrcode,
   resolveCameraDeviceId,
 } from "@/lib/qr-scanner";
 import { toast } from "@/hooks/use-toast";
@@ -27,6 +28,8 @@ interface QrScannerViewProps {
   disabled?: boolean;
 }
 
+type ScannerStatus = "idle" | "starting" | "scanning";
+
 export function QrScannerView({
   onScan,
   processing = false,
@@ -37,14 +40,21 @@ export function QrScannerView({
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const startingRef = useRef(false);
   const startGenerationRef = useRef(0);
+  const stopPromiseRef = useRef<Promise<void> | null>(null);
   const scanLockRef = useRef(false);
   const onScanRef = useRef(onScan);
 
-  const [scanning, setScanning] = useState(false);
+  const [status, setStatus] = useState<ScannerStatus>("idle");
+
+  const isActive = status !== "idle";
 
   useEffect(() => {
     onScanRef.current = onScan;
   }, [onScan]);
+
+  useEffect(() => {
+    void preloadHtml5Qrcode();
+  }, []);
 
   const clearScannerContainer = useCallback(() => {
     const container = document.getElementById(containerId);
@@ -53,29 +63,59 @@ export function QrScannerView({
     }
   }, [containerId]);
 
-  const stopScanner = useCallback(async () => {
-    const scanner = scannerRef.current;
-    scannerRef.current = null;
-    startingRef.current = false;
-
-    if (!scanner) {
-      clearScannerContainer();
-      setScanning(false);
-      return;
+  const waitForPendingStop = useCallback(async () => {
+    if (stopPromiseRef.current) {
+      await stopPromiseRef.current;
     }
+  }, []);
 
-    try {
-      if (scanner.isScanning) {
-        await scanner.stop();
-      }
-      scanner.clear();
-    } catch {
-      // Scanner may already be stopped during unmount.
-    } finally {
-      clearScannerContainer();
-      setScanning(false);
-    }
-  }, [clearScannerContainer]);
+  const stopScanner = useCallback(
+    (options?: { destroy?: boolean }) => {
+      startGenerationRef.current += 1;
+      startingRef.current = false;
+      setStatus("idle");
+
+      const scanner = scannerRef.current;
+      const destroy = options?.destroy ?? false;
+      const previousStop = stopPromiseRef.current;
+
+      const stopTask = (async () => {
+        if (previousStop) {
+          await previousStop;
+        }
+
+        if (!scanner) {
+          if (destroy) {
+            clearScannerContainer();
+          }
+          return;
+        }
+
+        try {
+          if (scanner.isScanning) {
+            await scanner.stop();
+          }
+          if (destroy) {
+            scanner.clear();
+            scannerRef.current = null;
+            clearScannerContainer();
+          }
+        } catch {
+          // Scanner may already be stopped during unmount.
+        }
+      })();
+
+      stopPromiseRef.current = stopTask;
+      void stopTask.finally(() => {
+        if (stopPromiseRef.current === stopTask) {
+          stopPromiseRef.current = null;
+        }
+      });
+
+      return stopTask;
+    },
+    [clearScannerContainer],
+  );
 
   const startScanner = useCallback(async () => {
     if (startingRef.current || scannerRef.current?.isScanning) return;
@@ -92,6 +132,7 @@ export function QrScannerView({
 
     const generation = ++startGenerationRef.current;
     startingRef.current = true;
+    setStatus("starting");
 
     const onScanSuccess = async (decodedText: string) => {
       if (scanLockRef.current) return;
@@ -105,7 +146,7 @@ export function QrScannerView({
       try {
         const outcome = await onScanRef.current(decodedText);
         if (outcome === "success" || outcome === "failed" || outcome === "pending") {
-          await stopScanner();
+          stopScanner();
         } else if (scannerRef.current?.isScanning) {
           scannerRef.current.resume();
         }
@@ -115,15 +156,17 @@ export function QrScannerView({
     };
 
     try {
-      const { Html5Qrcode } = await import("html5-qrcode");
-      await stopScanner();
+      const { Html5Qrcode } = await preloadHtml5Qrcode();
+      await waitForPendingStop();
 
       if (generation !== startGenerationRef.current) return;
 
-      clearScannerContainer();
-
-      const scanner = new Html5Qrcode(containerId, { verbose: false });
-      scannerRef.current = scanner;
+      let scanner = scannerRef.current;
+      if (!scanner) {
+        clearScannerContainer();
+        scanner = new Html5Qrcode(containerId, { verbose: false });
+        scannerRef.current = scanner;
+      }
 
       const scannerConfig = getScannerConfig();
 
@@ -142,7 +185,7 @@ export function QrScannerView({
           throw error;
         }
 
-        await stopScanner();
+        await stopScanner({ destroy: true });
         if (generation !== startGenerationRef.current) return;
 
         clearScannerContainer();
@@ -152,7 +195,7 @@ export function QrScannerView({
 
         const deviceId = await resolveCameraDeviceId(Html5Qrcode);
         if (generation !== startGenerationRef.current) {
-          await stopScanner();
+          stopScanner({ destroy: true });
           return;
         }
 
@@ -165,14 +208,14 @@ export function QrScannerView({
       }
 
       if (generation !== startGenerationRef.current) {
-        await stopScanner();
+        stopScanner();
         return;
       }
 
-      setScanning(true);
+      setStatus("scanning");
     } catch (error) {
       if (generation === startGenerationRef.current) {
-        await stopScanner();
+        await stopScanner({ destroy: true });
         toast({
           title: "Camera Error",
           description: getCameraErrorMessage(error),
@@ -184,19 +227,22 @@ export function QrScannerView({
         startingRef.current = false;
       }
     }
-  }, [clearScannerContainer, containerId, stopScanner]);
+  }, [clearScannerContainer, containerId, stopScanner, waitForPendingStop]);
 
   useEffect(() => {
     return () => {
-      void stopScanner();
+      void stopScanner({ destroy: true });
     };
   }, [stopScanner]);
 
   return (
     <div className="space-y-4">
       <div className="relative w-full min-h-[280px] rounded-lg overflow-hidden bg-muted">
-        <div id={containerId} className="qr-scanner-root w-full min-h-[280px]" />
-        {!scanning && (
+        <div
+          id={containerId}
+          className={`qr-scanner-root w-full min-h-[280px]${isActive ? " is-active" : ""}`}
+        />
+        {!isActive && (
           <button
             type="button"
             onClick={() => void startScanner()}
@@ -209,6 +255,11 @@ export function QrScannerView({
             </p>
           </button>
         )}
+        {status === "starting" && (
+          <div className="absolute inset-0 z-[3] flex items-center justify-center bg-background/70">
+            <LoadingSpinner useLogo label="Starting camera..." />
+          </div>
+        )}
         {processing && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/70">
             <LoadingSpinner useLogo label="Processing scan..." />
@@ -217,9 +268,9 @@ export function QrScannerView({
       </div>
 
       <div className="flex gap-4">
-        {!scanning ? (
+        {!isActive ? (
           <Button
-            onClick={startScanner}
+            onClick={() => void startScanner()}
             className="flex-1"
             disabled={disabled || processing}
           >
@@ -228,7 +279,7 @@ export function QrScannerView({
           </Button>
         ) : (
           <Button
-            onClick={() => void stopScanner()}
+            onClick={() => stopScanner()}
             variant="destructive"
             className="flex-1"
             disabled={processing}

@@ -7,7 +7,6 @@ export const APP_SPLASH_ID = "app-splash";
 const SPLASH_SESSION_KEY = "dine-n-me-splash-shown";
 
 function isInstalledPwa() {
-  if (typeof window === "undefined") return false;
   return (
     window.matchMedia("(display-mode: standalone)").matches ||
     window.matchMedia("(display-mode: minimal-ui)").matches ||
@@ -20,28 +19,15 @@ function isInstalledPwa() {
  * Installed PWA already has the OS splash — showing this again causes double loading.
  */
 export function AppSplash() {
-  const [visible, setVisible] = useState(() => {
-    if (typeof window === "undefined") return true;
-    if (isInstalledPwa()) return false;
-    if (sessionStorage.getItem(SPLASH_SESSION_KEY) === "1") return false;
-    return true;
-  });
+  const [visible, setVisible] = useState(false);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    if (!visible) return;
-
-    if (isInstalledPwa()) {
-      setVisible(false);
-      return;
-    }
-
-    if (sessionStorage.getItem(SPLASH_SESSION_KEY) === "1") {
-      setVisible(false);
-      return;
-    }
+    if (isInstalledPwa()) return;
+    if (sessionStorage.getItem(SPLASH_SESSION_KEY) === "1") return;
 
     sessionStorage.setItem(SPLASH_SESSION_KEY, "1");
+    setVisible(true);
 
     const fadeTimer = window.setTimeout(() => setFading(true), 1700);
     const hideTimer = window.setTimeout(() => setVisible(false), 2200);
@@ -50,7 +36,7 @@ export function AppSplash() {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(hideTimer);
     };
-  }, [visible]);
+  }, []);
 
   if (!visible) return null;
 

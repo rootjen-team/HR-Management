@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/hooks/use-toast";
@@ -15,6 +15,7 @@ import {
 import { QrScannerView } from "@/components/attendance/qr-scanner-view";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { PageHeader } from "@/components/layout/page-header";
+import { preloadHtml5Qrcode } from "@/lib/qr-scanner";
 
 type ScanOutcome = "success" | "failed" | "ignored" | "pending";
 
@@ -39,6 +40,10 @@ export default function AttendancePage() {
   const processingRef = useRef(false);
   const lastScanRef = useRef<{ id: string; at: number } | null>(null);
   const pausedRef = useRef(false);
+
+  useEffect(() => {
+    void preloadHtml5Qrcode();
+  }, []);
 
   const showAlert = (
     title: string,

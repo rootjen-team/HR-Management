@@ -2,6 +2,16 @@ import type { Html5Qrcode } from "html5-qrcode";
 
 export type CameraConfig = string | MediaTrackConstraints;
 
+let html5QrcodeModulePromise: Promise<typeof import("html5-qrcode")> | null = null;
+
+/** Warm up the scanner library before the user taps Start. */
+export function preloadHtml5Qrcode(): Promise<typeof import("html5-qrcode")> {
+  if (!html5QrcodeModulePromise) {
+    html5QrcodeModulePromise = import("html5-qrcode");
+  }
+  return html5QrcodeModulePromise;
+}
+
 export function isCameraSupported(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -61,8 +71,8 @@ export function getScannerConfig(): {
     disableFlip: false,
     videoConstraints: {
       facingMode: { ideal: "environment" },
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
+      width: { ideal: 640, max: 1280 },
+      height: { ideal: 480, max: 720 },
     },
   };
 }

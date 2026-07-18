@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { RoleName } from "@/lib/permissions";
 import { canAccessRoute, getNavItems, hasPermission, isNavActive, ROLES, DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions";
+import { preloadHtml5Qrcode } from "@/lib/qr-scanner";
 import { Logo } from "@/components/brand/logo";
 
 interface SidebarProps {
@@ -134,6 +135,13 @@ export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) 
               key={item.href}
               href={item.href}
               onClick={() => onMobileOpenChange(false)}
+              onPointerEnter={
+                item.href === "/attendance"
+                  ? () => {
+                      void preloadHtml5Qrcode();
+                    }
+                  : undefined
+              }
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                 active

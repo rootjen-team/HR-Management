@@ -1,11 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { AppSplash } from "@/components/brand/app-splash";
 import { AppSerwistProvider } from "@/components/serwist-provider";
-
-const inter = Inter({ subsets: ["latin"] });
 
 const APP_NAME = "Dine n Me";
 const APP_DEFAULT_TITLE = "Dine n Me - QR Attendance";
@@ -52,15 +49,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <link rel="preload" href="/logo-spin.png" as="image" />
-        {/* Hide web splash before paint in installed PWA (OS already showed one splash). */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var s=window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: minimal-ui)").matches||!!window.navigator.standalone;if(s)document.documentElement.classList.add("pwa-standalone");}catch(e){}})();`,
-          }}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap"
+          rel="stylesheet"
         />
+        <link rel="preload" href="/logo-spin.png" as="image" />
       </head>
-      <body className={inter.className}>
+      <body className="font-sans antialiased">
         <AppSplash />
         <AppSerwistProvider>
           <Providers>{children}</Providers>

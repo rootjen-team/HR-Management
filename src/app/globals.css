@@ -151,8 +151,10 @@
   }
 
   /* Installed app: OS splash only — never show the web splash on top of it. */
-  html.pwa-standalone #app-splash {
-    display: none !important;
+  @media (display-mode: standalone), (display-mode: minimal-ui) {
+    #app-splash {
+      display: none !important;
+    }
   }
 
   .qr-scanner-root video {
@@ -171,5 +173,9 @@
   .qr-scanner-root {
     position: relative;
     z-index: 1;
+  }
+
+  .qr-scanner-root:not(.is-active) video {
+    visibility: hidden;
   }
 }
