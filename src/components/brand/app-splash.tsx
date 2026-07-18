@@ -6,16 +6,36 @@ export const APP_SPLASH_ID = "app-splash";
 
 const SPLASH_SESSION_KEY = "dine-n-me-splash-shown";
 
+function isInstalledPwa() {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: minimal-ui)").matches ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
 /**
- * SSR + client splash owned entirely by React.
- * Never call DOM .remove() on this node — that causes insertBefore NotFoundError
- * when App Router reconciles the root layout after soft navigations.
+ * Web-only animated splash.
+ * Installed PWA already has the OS splash — showing this again causes double loading.
  */
 export function AppSplash() {
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(() => {
+    if (typeof window === "undefined") return true;
+    if (isInstalledPwa()) return false;
+    if (sessionStorage.getItem(SPLASH_SESSION_KEY) === "1") return false;
+    return true;
+  });
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
+    if (!visible) return;
+
+    if (isInstalledPwa()) {
+      setVisible(false);
+      return;
+    }
+
     if (sessionStorage.getItem(SPLASH_SESSION_KEY) === "1") {
       setVisible(false);
       return;
@@ -30,14 +50,14 @@ export function AppSplash() {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(hideTimer);
     };
-  }, []);
+  }, [visible]);
 
   if (!visible) return null;
 
   return (
     <div
       id={APP_SPLASH_ID}
-      aria-hidden={!fading ? undefined : true}
+      aria-hidden={fading ? true : undefined}
       style={{
         position: "fixed",
         inset: 0,

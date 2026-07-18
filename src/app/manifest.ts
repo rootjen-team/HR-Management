@@ -11,9 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     display_override: ["standalone", "minimal-ui"],
     orientation: "portrait",
-    // Same base color as the web splash so the OS flash blends into it
-    background_color: "#ecfdf5",
-    theme_color: "#ecfdf5",
+    background_color: "#ffffff",
+    theme_color: "#ffffff",
     categories: ["business", "productivity"],
     icons: [
       {
