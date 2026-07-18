@@ -31,9 +31,10 @@ function reloadOnce() {
  */
 export function ChunkReloadGuard() {
   useEffect(() => {
-    // Clear the anti-loop flag only after the page has stayed healthy briefly.
+    // Clear anti-loop flags after a healthy load so future deploys can recover again.
     const clearTimer = window.setTimeout(() => {
       sessionStorage.removeItem(RELOAD_KEY);
+      sessionStorage.removeItem("dine-n-me-error-reload");
     }, 4000);
 
     const onError = (event: ErrorEvent) => {

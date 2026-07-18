@@ -3,36 +3,43 @@
 import { Serwist } from "@serwist/window";
 import { useEffect } from "react";
 
-const SW_RELOAD_KEY = "dine-n-me-sw-reload";
+const CACHE_BUST_KEY = "dine-n-me-sw-cache-bust-v2";
+
+async function clearLegacyCaches() {
+  if (!("caches" in window)) return;
+  const keys = await caches.keys();
+  await Promise.all(keys.map((key) => caches.delete(key)));
+}
 
 export function AppSerwistProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
 
-    const register = () => {
+    const register = async () => {
+      // One-time purge so old precached /login + RSC/chunk caches cannot break menus.
+      if (localStorage.getItem(CACHE_BUST_KEY) !== "1") {
+        try {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((reg) => reg.unregister()));
+          await clearLegacyCaches();
+          localStorage.setItem(CACHE_BUST_KEY, "1");
+        } catch {
+          // Continue to register even if cleanup fails.
+        }
+      }
+
       const serwist = new Serwist("/serwist/sw.js", {
         scope: "/",
         type: "classic",
       });
 
-      // When a new SW takes control after deploy, hard-reload once so the
-      // client picks up matching HTML + chunk hashes (avoids ChunkLoadError).
-      serwist.addEventListener("controlling", () => {
-        if (sessionStorage.getItem(SW_RELOAD_KEY) === "1") return;
-        sessionStorage.setItem(SW_RELOAD_KEY, "1");
-        window.location.reload();
-      });
-
-      void serwist.register({ immediate: true }).then(() => {
-        sessionStorage.removeItem(SW_RELOAD_KEY);
-      });
+      void serwist.register({ immediate: true });
     };
 
-    // Register after first paint so install work doesn't fight the splash.
     if (document.readyState === "complete") {
-      register();
+      void register();
     } else {
-      window.addEventListener("load", register, { once: true });
+      window.addEventListener("load", () => void register(), { once: true });
     }
   }, []);
 

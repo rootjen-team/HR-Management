@@ -1,7 +1,6 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
-import { defaultCache } from "@serwist/turbopack/worker";
-import type { PrecacheEntry, RuntimeCaching, SerwistGlobalConfig } from "serwist";
+import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { NetworkOnly, Serwist } from "serwist";
 
 declare global {
@@ -12,43 +11,75 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
+function entryUrl(entry: PrecacheEntry | string): string {
+  return typeof entry === "string" ? entry : entry.url;
+}
+
 /**
- * App Router HTML / RSC must never be served from a stale SW cache.
- * Stale flights + hashed chunks after a deploy cause Next.js
- * "This page couldn't load" on soft navigations (login / menu links).
+ * Do NOT precache Next.js JS/CSS chunks or HTML routes.
+ * Precached hashed chunks + runtime RSC/HTML caches are what break
+ * App Router soft navigations ("This page couldn't load") after deploys.
+ * Keep only offline shell + static brand assets for installability.
  */
-const freshNavigations: RuntimeCaching[] = [
-  {
-    matcher: ({ request, url: { pathname }, sameOrigin }) =>
-      request.headers.get("RSC") === "1" &&
-      sameOrigin &&
-      !pathname.startsWith("/api/"),
-    handler: new NetworkOnly(),
-  },
-  {
-    matcher: ({ request, sameOrigin }) =>
-      request.mode === "navigate" && sameOrigin,
-    handler: new NetworkOnly(),
-  },
-];
+const precacheEntries = (self.__SW_MANIFEST || []).filter((entry) => {
+  const url = entryUrl(entry);
+  if (url === "/~offline") return true;
+  if (url.startsWith("/icons/")) return true;
+  if (url.startsWith("/logo")) return true;
+  return false;
+});
 
 const serwist = new Serwist({
-  precacheEntries: self.__SW_MANIFEST,
-  // Activate new SW immediately so clients don't keep stale precache/chunks.
+  precacheEntries,
   skipWaiting: true,
   clientsClaim: true,
-  navigationPreload: true,
-  runtimeCaching: [...freshNavigations, ...defaultCache],
+  // Preload + App Router RSC have caused flaky navigations in standalone PWAs.
+  navigationPreload: false,
+  // Never cache documents, RSC flights, or API — always hit the network.
+  runtimeCaching: [
+    {
+      matcher: ({ request, sameOrigin }) =>
+        sameOrigin &&
+        (request.mode === "navigate" ||
+          request.headers.get("RSC") === "1" ||
+          request.destination === "document"),
+      handler: new NetworkOnly(),
+    },
+    {
+      matcher: ({ url: { pathname }, sameOrigin }) =>
+        sameOrigin && pathname.startsWith("/api/"),
+      handler: new NetworkOnly(),
+    },
+    {
+      matcher: ({ url: { pathname }, sameOrigin }) =>
+        sameOrigin && pathname.startsWith("/_next/"),
+      handler: new NetworkOnly(),
+    },
+  ],
   fallbacks: {
     entries: [
       {
         url: "/~offline",
         matcher({ request }) {
-          return request.destination === "document";
+          return request.mode === "navigate";
         },
       },
     ],
   },
+});
+
+// Drop legacy runtime caches from older Serwist configs (pages-rsc, next-static-js, etc.).
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((key) => !key.includes("precache"))
+          .map((key) => caches.delete(key))
+      );
+    })()
+  );
 });
 
 serwist.addEventListeners();
