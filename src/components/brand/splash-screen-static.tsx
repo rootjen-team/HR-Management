@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { cn } from "@/lib/utils";
 
 export const APP_SPLASH_ID = "app-splash";
@@ -24,13 +23,14 @@ export function SplashScreenStatic() {
         </div>
         <div className="absolute inset-0 rounded-full logo-loader-ring p-1" aria-hidden />
         <div className="relative z-10 logo-loader-logo rounded-full bg-background/80 p-1 shadow-sm">
-          <Image
+          {/* Plain img so the logo paints immediately on PWA cold start */}
+          <img
             src="/logo-spin.png"
             alt="Dine n Me"
             width={72}
             height={72}
-            unoptimized
-            priority
+            decoding="sync"
+            fetchPriority="high"
             className="object-contain"
             style={{ width: 72, height: 72 }}
           />

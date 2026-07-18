@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/login",
-    name: "Dine n Me - QR Attendance",
+    name: "Dine n Me",
     short_name: "Dine n Me",
     description: "QR-based attendance management system for Dine n Me",
     start_url: "/login",

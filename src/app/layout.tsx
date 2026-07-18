@@ -31,17 +31,6 @@ export const metadata: Metadata = {
     capable: true,
     statusBarStyle: "default",
     title: APP_NAME,
-    startupImage: [
-      {
-        url: "/icons/apple-splash-1170x2532.png",
-        media:
-          "(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)",
-      },
-      {
-        url: "/icons/apple-splash-1170x2532.png",
-        media: "(orientation: portrait)",
-      },
-    ],
   },
   formatDetection: {
     telephone: false,
@@ -62,6 +51,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning className="bg-[#ecfdf5] dark:bg-gray-950">
+      <head>
+        <link rel="preload" href="/logo-spin.png" as="image" />
+      </head>
       <body className={inter.className}>
         <SplashScreenStatic />
         <AppSerwistProvider>
