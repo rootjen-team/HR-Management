@@ -3,7 +3,19 @@ import { verifyToken } from "@/lib/jwt";
 import { canAccessRoute, getDefaultRoute, DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions";
 import type { RoleName } from "@/lib/permissions";
 
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/~offline", "/manifest.webmanifest"];
+const PUBLIC_PATHS = ["/api/auth/login", "/~offline", "/manifest.webmanifest"];
+
+function rolePermissions(payload: {
+  role: string;
+  permissions?: string[];
+}) {
+  const role = payload.role as RoleName;
+  const permissions =
+    payload.permissions?.length
+      ? payload.permissions
+      : DEFAULT_ROLE_PERMISSIONS[role] ?? [];
+  return { role, permissions };
+}
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -25,6 +37,23 @@ export async function middleware(request: NextRequest) {
 
   const token = request.cookies.get("auth_token")?.value;
 
+  // Already signed in: never show the login form (PWA start_url and /login visits).
+  if (pathname.startsWith("/login")) {
+    if (token) {
+      const payload = await verifyToken(token);
+      if (payload) {
+        if (payload.mustChangePassword) {
+          return NextResponse.redirect(new URL("/change-password", request.url));
+        }
+        const { role, permissions } = rolePermissions(payload);
+        return NextResponse.redirect(
+          new URL(getDefaultRoute(role, permissions), request.url)
+        );
+      }
+    }
+    return NextResponse.next();
+  }
+
   if (!token) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -42,11 +71,7 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  const role = payload.role as RoleName;
-  const permissions =
-    payload.permissions?.length
-      ? payload.permissions
-      : DEFAULT_ROLE_PERMISSIONS[role] ?? [];
+  const { role, permissions } = rolePermissions(payload);
 
   if (payload.mustChangePassword && !pathname.startsWith("/change-password") && !pathname.startsWith("/api/auth/change-password")) {
     if (pathname.startsWith("/api/")) {

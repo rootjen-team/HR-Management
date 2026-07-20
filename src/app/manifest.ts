@@ -2,11 +2,13 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    id: "/login",
+    id: "/",
     name: "Dine n Me",
     short_name: "Dine n Me",
     description: "QR-based attendance management system for Dine n Me",
-    start_url: "/login",
+    // Open at app root so middleware can send signed-in users to their home route
+    // (and unauthenticated users to /login). Do not use /login as start_url.
+    start_url: "/",
     scope: "/",
     display: "standalone",
     display_override: ["standalone", "minimal-ui"],
