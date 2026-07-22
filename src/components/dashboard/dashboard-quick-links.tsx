@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useTenantPath } from "@/hooks/use-tenant-path";
 
 const QUICK_LINKS = [
   {
@@ -74,6 +75,7 @@ const QUICK_LINKS = [
 
 export function DashboardQuickLinks() {
   const { canAny } = usePermissions();
+  const { tenantPath } = useTenantPath();
 
   const links = QUICK_LINKS.filter((link) => canAny([...link.permissions]));
 
@@ -89,7 +91,7 @@ export function DashboardQuickLinks() {
         <div className="flex flex-wrap gap-2">
           {links.map((link) => (
             <Button key={link.href} variant="outline" size="sm" asChild className="h-9">
-              <Link href={link.href}>
+              <Link href={tenantPath(link.href)}>
                 <link.icon className="h-4 w-4 mr-2" />
                 {link.label}
               </Link>

@@ -4,6 +4,7 @@ export const ROLES = {
   MANAGER: "manager",
 } as const;
 
+/** @deprecated Prefer roleId + permission keys. Kept for seed defaults and migration. */
 export type RoleName = (typeof ROLES)[keyof typeof ROLES];
 
 export const MANAGEABLE_ROLES: RoleName[] = [ROLES.ADMIN, ROLES.MANAGER];
@@ -37,7 +38,10 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   {
     key: "staff",
     label: "Staff Management",
-    features: [{ key: "staff", label: "Staff Records", actions: ["view", "create", "edit", "delete"] }],
+    features: [
+      { key: "staff", label: "Staff Records", actions: ["view", "create", "edit", "delete"] },
+      { key: "sections", label: "Staff Sections", actions: ["view", "create", "edit"] },
+    ],
   },
   {
     key: "attendance",
@@ -58,14 +62,6 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
-    key: "settings",
-    label: "Settings",
-    features: [
-      { key: "settings", label: "System Settings", actions: ["view", "edit"] },
-      { key: "sections", label: "Sections", actions: ["view", "create", "edit"] },
-    ],
-  },
-  {
     key: "audit",
     label: "Audit",
     features: [{ key: "audit", label: "Audit Logs", actions: ["view"] }],
@@ -77,6 +73,17 @@ export const ALL_PERMISSION_KEYS = PERMISSION_GROUPS.flatMap((group) =>
     feature.actions.map((action) => `${feature.key}:${action}`)
   )
 );
+
+export const PERMISSION_CATALOG = ALL_PERMISSION_KEYS.map((key) => {
+  const [featureKey, action] = key.split(":");
+  const group = PERMISSION_GROUPS.find((g) => g.features.some((f) => f.key === featureKey));
+  const feature = group?.features.find((f) => f.key === featureKey);
+  return {
+    key,
+    label: `${feature?.label ?? featureKey} — ${action}`,
+    category: group?.label ?? "General",
+  };
+});
 
 /** View today's attendance summary (dashboard section or /attendance/reports/today) */
 export const TODAY_REPORT_VIEW_PERMISSIONS = [
@@ -99,6 +106,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, string[]> = {
     "attendance_reports:view",
     "attendance_reports:export",
     "attendance_reports:mark_leave",
+    "sections:view",
+    "sections:create",
+    "sections:edit",
   ],
   manager: ["attendance_scan:view", "attendance_reports_today:view"],
 };
@@ -112,8 +122,8 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   mark_leave: "Mark Leave",
 };
 
-/** Longest routes first so /attendance/manual does not match /attendance */
-const ROUTE_PERMISSION_MAP: Array<[string, string]> = [
+/** Relative tenant paths (without /{tenantSlug} prefix). Longest first. */
+const TENANT_ROUTE_PERMISSION_MAP: Array<[string, string]> = [
   ["/permissions", "__super_admin_only__"],
   ["/staff/new", "staff:create"],
   ["/attendance/manual", "attendance_manual:view"],
@@ -123,26 +133,52 @@ const ROUTE_PERMISSION_MAP: Array<[string, string]> = [
   ["/attendance/reports/individual", "attendance_reports:view"],
   ["/attendance/reports", "attendance_reports:view"],
   ["/users", "users:view"],
-  ["/settings", "settings:view"],
   ["/audit", "audit:view"],
   ["/dashboard", "dashboard:view"],
   ["/attendance", "attendance_scan:view"],
   ["/staff", "staff:view"],
 ];
 
-/** App areas that must match ROUTE_PERMISSION_MAP — unknown subpaths are denied */
-const PROTECTED_APP_PREFIXES = [
+const PROTECTED_TENANT_PREFIXES = [
   "/dashboard",
   "/staff",
   "/users",
   "/attendance",
-  "/settings",
   "/audit",
   "/permissions",
 ];
 
-function matchStaffEditRoute(pathname: string): string | null {
-  if (/^\/staff\/[^/]+\/edit$/.test(pathname)) return "staff:edit";
+const SUPER_ADMIN_ROUTE_PREFIXES = [
+  "/super-admin",
+  "/platform",
+];
+
+function stripTenantSlug(pathname: string): { tenantSlug: string | null; relativePath: string } {
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts.length === 0) return { tenantSlug: null, relativePath: "/" };
+
+  const reserved = new Set([
+    "login",
+    "change-password",
+    "super-admin",
+    "platform",
+    "api",
+    "_next",
+    "serwist",
+    "~offline",
+  ]);
+
+  if (reserved.has(parts[0])) {
+    return { tenantSlug: null, relativePath: pathname };
+  }
+
+  const tenantSlug = parts[0];
+  const rest = "/" + parts.slice(1).join("/");
+  return { tenantSlug, relativePath: rest === "/" ? "/dashboard" : rest };
+}
+
+function matchStaffEditRoute(relativePath: string): string | null {
+  if (/^\/staff\/[^/]+\/edit$/.test(relativePath)) return "staff:edit";
   return null;
 }
 
@@ -151,6 +187,17 @@ export function buildPermissionKey(feature: string, action: PermissionAction): s
 }
 
 export function hasPermission(
+  permission: string,
+  userPermissions?: string[],
+  isSuperAdmin?: boolean
+): boolean {
+  if (isSuperAdmin) return true;
+  const perms = userPermissions ?? [];
+  return perms.includes(permission);
+}
+
+/** @deprecated Prefer hasPermission(permission, perms, isSuperAdmin) */
+export function hasPermissionLegacy(
   role: RoleName,
   permission: string,
   userPermissions?: string[]
@@ -161,42 +208,61 @@ export function hasPermission(
 }
 
 export function hasAnyPermission(
-  role: RoleName,
   permissions: string[],
-  userPermissions?: string[]
+  userPermissions?: string[],
+  isSuperAdmin?: boolean
 ): boolean {
-  return permissions.some((p) => hasPermission(role, p, userPermissions));
+  return permissions.some((p) => hasPermission(p, userPermissions, isSuperAdmin));
 }
 
 export function canAccessRoute(
-  role: RoleName,
   pathname: string,
-  userPermissions?: string[]
+  userPermissions?: string[],
+  options?: {
+    isSuperAdmin?: boolean;
+    roleName?: string;
+  }
 ): boolean {
-  if (pathname === "/profile" || pathname.startsWith("/change-password")) return true;
+  const isSuperAdmin = options?.isSuperAdmin ?? options?.roleName === ROLES.SUPER_ADMIN;
 
-  if (pathname === "/permissions" || pathname.startsWith("/permissions/")) {
-    return role === ROLES.SUPER_ADMIN;
+  if (pathname === "/profile" || pathname.startsWith("/change-password") || pathname === "/login") {
+    return true;
   }
 
-  const staffEdit = matchStaffEditRoute(pathname);
+  if (SUPER_ADMIN_ROUTE_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
+    return !!isSuperAdmin;
+  }
+
+  const { relativePath } = stripTenantSlug(pathname);
+
+  if (relativePath === "/profile" || relativePath.startsWith("/change-password")) return true;
+
+  if (relativePath === "/permissions" || relativePath.startsWith("/permissions/")) {
+    // Tenant permission matrix is Super Admin only (platform + tenant role mgmt)
+    return !!isSuperAdmin;
+  }
+
+  // Tenant settings are managed in the Super Admin tenant console only.
+  if (relativePath === "/settings" || relativePath.startsWith("/settings/")) return false;
+
+  const staffEdit = matchStaffEditRoute(relativePath);
   if (staffEdit) {
-    return hasPermission(role, staffEdit, userPermissions);
+    return hasPermission(staffEdit, userPermissions, isSuperAdmin);
   }
 
-  for (const [route, permission] of ROUTE_PERMISSION_MAP) {
+  for (const [route, permission] of TENANT_ROUTE_PERMISSION_MAP) {
     if (permission === "__super_admin_only__") continue;
-    if (pathname === route || pathname.startsWith(route + "/")) {
+    if (relativePath === route || relativePath.startsWith(route + "/")) {
       if (route === "/attendance/reports/today") {
-        return hasAnyPermission(role, [...TODAY_REPORT_VIEW_PERMISSIONS], userPermissions);
+        return hasAnyPermission([...TODAY_REPORT_VIEW_PERMISSIONS], userPermissions, isSuperAdmin);
       }
-      return hasPermission(role, permission, userPermissions);
+      return hasPermission(permission, userPermissions, isSuperAdmin);
     }
   }
 
   if (
-    PROTECTED_APP_PREFIXES.some(
-      (prefix) => pathname === prefix || pathname.startsWith(prefix + "/")
+    PROTECTED_TENANT_PREFIXES.some(
+      (prefix) => relativePath === prefix || relativePath.startsWith(prefix + "/")
     )
   ) {
     return false;
@@ -205,39 +271,89 @@ export function canAccessRoute(
   return true;
 }
 
-export function getDefaultRoute(role: RoleName, userPermissions?: string[]): string {
-  if (hasPermission(role, "dashboard:view", userPermissions)) return "/dashboard";
-  if (hasPermission(role, "attendance_scan:view", userPermissions)) return "/attendance";
-  return "/profile";
+/** @deprecated Use canAccessRoute(pathname, perms, { roleName }) */
+export function canAccessRouteLegacy(
+  role: RoleName,
+  pathname: string,
+  userPermissions?: string[]
+): boolean {
+  return canAccessRoute(pathname, userPermissions, { roleName: role });
 }
 
-export function getNavItems(): Array<{ href: string; label: string; permission: string }> {
+export function getDefaultRoute(
+  userPermissions?: string[],
+  options?: {
+    isSuperAdmin?: boolean;
+    tenantSlug?: string | null;
+    roleName?: string;
+  }
+): string {
+  const isSuperAdmin =
+    options?.isSuperAdmin ?? options?.roleName === ROLES.SUPER_ADMIN;
+
+  if (isSuperAdmin) return "/super-admin/dashboard";
+
+  const slug = options?.tenantSlug;
+  const prefix = slug ? `/${slug}` : "";
+
+  if (hasPermission("dashboard:view", userPermissions, false)) return `${prefix}/dashboard`;
+  if (hasPermission("attendance_scan:view", userPermissions, false)) return `${prefix}/attendance`;
+  return `${prefix}/profile`;
+}
+
+/** @deprecated */
+export function getDefaultRouteLegacy(role: RoleName, userPermissions?: string[]): string {
+  return getDefaultRoute(userPermissions, { roleName: role });
+}
+
+export function getNavItems(tenantSlug?: string | null): Array<{
+  href: string;
+  label: string;
+  permission: string;
+}> {
+  const prefix = tenantSlug ? `/${tenantSlug}` : "";
   return [
-    { href: "/dashboard", label: "Dashboard", permission: "dashboard:view" },
-    { href: "/users", label: "Users", permission: "users:view" },
-    { href: "/staff", label: "Staff", permission: "staff:view" },
-    { href: "/attendance", label: "QR Scan", permission: "attendance_scan:view" },
-    { href: "/attendance/manual", label: "Manual Entry", permission: "attendance_manual:view" },
-    { href: "/attendance/activity", label: "Attendance Activity", permission: "dashboard:view" },
+    { href: `${prefix}/dashboard`, label: "Dashboard", permission: "dashboard:view" },
+    { href: `${prefix}/users`, label: "Users", permission: "users:view" },
+    { href: `${prefix}/staff`, label: "Staff", permission: "staff:view" },
+    { href: `${prefix}/attendance`, label: "QR Scan", permission: "attendance_scan:view" },
+    { href: `${prefix}/attendance/manual`, label: "Manual Entry", permission: "attendance_manual:view" },
+    { href: `${prefix}/attendance/activity`, label: "Attendance Activity", permission: "dashboard:view" },
     {
-      href: "/attendance/reports/today",
+      href: `${prefix}/attendance/reports/today`,
       label: "Today's Report",
       permission: "attendance_reports_today:view",
     },
-    { href: "/attendance/reports/all", label: "All Reports", permission: "attendance_reports:view" },
+    { href: `${prefix}/attendance/reports/all`, label: "All Reports", permission: "attendance_reports:view" },
     {
-      href: "/attendance/reports/individual",
+      href: `${prefix}/attendance/reports/individual`,
       label: "Individual Summary",
       permission: "attendance_reports:view",
     },
-    { href: "/settings", label: "Settings", permission: "settings:view" },
-    { href: "/audit", label: "Audit Logs", permission: "audit:view" },
-    { href: "/permissions", label: "Permissions", permission: "__super_admin_only__" },
+    { href: `${prefix}/audit`, label: "Audit Logs", permission: "audit:view" },
+  ];
+}
+
+export function getSuperAdminNavItems(): Array<{ href: string; label: string }> {
+  return [
+    { href: "/super-admin/dashboard", label: "Dashboard" },
+    { href: "/super-admin/tenants", label: "Tenants" },
+    { href: "/super-admin/roles", label: "Roles" },
+    { href: "/super-admin/settings", label: "Defaults" },
+    { href: "/super-admin/audit-logs", label: "Audit Logs" },
   ];
 }
 
 export function isNavActive(pathname: string, href: string): boolean {
-  if (href === "/attendance") return pathname === "/attendance";
-  if (href === "/dashboard") return pathname === "/dashboard";
+  if (href.endsWith("/attendance")) return pathname === href;
+  if (href.endsWith("/dashboard")) return pathname === href;
   return pathname === href || pathname.startsWith(href + "/");
+}
+
+export function extractTenantSlugFromPath(pathname: string): string | null {
+  return stripTenantSlug(pathname).tenantSlug;
+}
+
+export function toRelativeTenantPath(pathname: string): string {
+  return stripTenantSlug(pathname).relativePath;
 }

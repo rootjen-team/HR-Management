@@ -87,7 +87,7 @@ npm run db:seed
 
 This creates:
 - Roles (super_admin, admin, manager)
-- Super Admin user: `hello.rootjen@gmail.com` / `RJ@Dine-n-me#3`
+- Super Admin user: `rootjen@gmail.com` / `RJ@AT#3`
 - Default sections (Kitchen, Service, Bar, Management)
 - Default shifts (Morning, Evening)
 - System settings
@@ -104,7 +104,7 @@ Open [http://localhost:3000](http://localhost:3000)
 
 | Role | Email | Password |
 |------|-------|----------|
-| Super Admin | hello.rootjen@gmail.com | RJ@Dine-n-me#3 |
+| Super Admin | rootjen@gmail.com | RJ@AT#3 |
 
 ## Roles & Permissions
 

@@ -1,16 +1,19 @@
-import { eq, or } from "drizzle-orm";
+import { eq, or, and } from "drizzle-orm";
 import { db } from "@/db";
 import { staff } from "@/db/schema";
+import { withTenant } from "@/lib/with-tenant";
 
 export interface ResolvedStaff {
   id: string;
   fullName: string;
   employeeNo: string;
   status: "active" | "inactive";
+  tenantId: string;
 }
 
 export async function resolveStaffByIdentifier(
-  identifier: string
+  identifier: string,
+  tenantId: string
 ): Promise<ResolvedStaff | null> {
   const trimmed = identifier.trim();
   if (!trimmed) return null;
@@ -21,9 +24,16 @@ export async function resolveStaffByIdentifier(
       fullName: staff.fullName,
       employeeNo: staff.employeeNo,
       status: staff.status,
+      tenantId: staff.tenantId,
     })
     .from(staff)
-    .where(or(eq(staff.id, trimmed), eq(staff.employeeNo, trimmed)))
+    .where(
+      withTenant(
+        tenantId,
+        staff.tenantId,
+        or(eq(staff.id, trimmed), eq(staff.employeeNo, trimmed))
+      )
+    )
     .limit(1);
 
   return result[0] ?? null;

@@ -8,7 +8,9 @@ export class FetchError extends Error {
 }
 
 export async function fetcher<T = unknown>(url: string): Promise<T> {
-  const res = await fetch(url);
+  // SWR owns the client cache. Do not let the browser serve an older API
+  // response when SWR asks us to revalidate it.
+  const res = await fetch(url, { cache: "no-store" });
   const data = await res.json();
 
   if (!res.ok) {

@@ -17,9 +17,11 @@ interface StaffShiftRow {
 }
 
 export async function resolveStaffShiftContext(
-  row: StaffShiftRow
+  row: StaffShiftRow,
+  tenantId?: string | null
 ): Promise<StaffShiftContext> {
-  const defaultGrace = parseInt(await getSetting("grace_minutes", "15"), 10) || 15;
+  const defaultGrace =
+    parseInt(await getSetting("grace_minutes", "15", tenantId), 10) || 15;
 
   return {
     shiftStartTime:

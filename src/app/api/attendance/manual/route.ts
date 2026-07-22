@@ -10,12 +10,18 @@ import { resolveStaffShiftContext } from "@/lib/attendance-shift";
 import { getAppTimezone } from "@/lib/app-timezone";
 import { parseDateTimeInTimezone } from "@/lib/timezone-utils";
 import { INACTIVE_STAFF_ATTENDANCE_MESSAGE, getFirstValidationError } from "@/lib/staff-resolve";
+import { withTenant } from "@/lib/with-tenant";
+import { loadTenantForRequest } from "@/lib/api-tenant";
 
 export async function POST(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "attendance_manual:create")) {
+  if (!requireAuth(user) || !(await requirePermission(user, "attendance_manual:create"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+
+    const tenantResult = await loadTenantForRequest(request, user);
+    if ("error" in tenantResult) return tenantResult.error;
+    const { tenant } = tenantResult;
 
   const body = await request.json();
   const parsed = manualAttendanceSchema.safeParse(body);
@@ -45,7 +51,7 @@ export async function POST(request: NextRequest) {
     })
     .from(staff)
     .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
-    .where(eq(staff.id, staffId))
+    .where(and(eq(staff.tenantId, tenant.id), eq(staff.id, staffId)))
     .limit(1);
   if (staffMember.length === 0) {
     return NextResponse.json({ error: "Staff not found" }, { status: 404 });
@@ -55,17 +61,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: INACTIVE_STAFF_ATTENDANCE_MESSAGE }, { status: 403 });
   }
 
-  const timeZone = await getAppTimezone();
+  const timeZone = await getAppTimezone(tenant.id);
   const timestamp = parseDateTimeInTimezone(date, time, timeZone);
 
   const existing = await db
     .select()
     .from(attendance)
-    .where(and(eq(attendance.staffId, staffId), eq(attendance.date, parseDateString(date))))
+    .where(and(eq(attendance.tenantId, tenant.id), eq(attendance.staffId, staffId), eq(attendance.date, parseDateString(date))))
     .limit(1);
 
   const resolveCheckInStatus = async () => {
-    const shiftContext = await resolveStaffShiftContext(staffMember[0]);
+    const shiftContext = await resolveStaffShiftContext(staffMember[0], tenant.id);
     if (
       shiftContext.shiftStartTime &&
       isLateCheckIn(
@@ -96,9 +102,10 @@ export async function POST(request: NextRequest) {
           manual: true,
           createdBy: createdBy ?? undefined,
         })
-        .where(eq(attendance.id, existing[0].id));
+        .where(and(eq(attendance.tenantId, tenant.id), eq(attendance.id, existing[0].id)));
 
       await db.insert(attendanceLogs).values({
+        tenantId: tenant.id,
         attendanceId: existing[0].id,
         staffId,
         action: "manual_edit",
@@ -108,6 +115,7 @@ export async function POST(request: NextRequest) {
       });
     } else {
       const result = await db.insert(attendance).values({
+        tenantId: tenant.id,
         staffId,
         date: parseDateString(date),
         checkIn: timestamp,
@@ -117,6 +125,7 @@ export async function POST(request: NextRequest) {
       });
 
       await db.insert(attendanceLogs).values({
+        tenantId: tenant.id,
         attendanceId: result[0].insertId,
         staffId,
         action: "manual_edit",
@@ -137,9 +146,10 @@ export async function POST(request: NextRequest) {
     await db
       .update(attendance)
       .set({ checkOut: timestamp, status: "checked_out", manual: true, createdBy: createdBy ?? undefined })
-      .where(eq(attendance.id, existing[0].id));
+      .where(and(eq(attendance.tenantId, tenant.id), eq(attendance.id, existing[0].id)));
 
     await db.insert(attendanceLogs).values({
+      tenantId: tenant.id,
       attendanceId: existing[0].id,
       staffId,
       action: "manual_edit",
@@ -165,7 +175,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "attendance_manual:view")) {
+  if (!requireAuth(user) || !(await requirePermission(user, "attendance_manual:view"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -1,10 +1,24 @@
-import { getSetting } from "@/lib/settings";
+import { getSetting, clearSettingsCache } from "@/lib/settings";
 import { DEFAULT_TIMEZONE } from "@/lib/timezone-utils";
 
-let cachedTimezone: string | null = null;
+/** Cache keyed by tenantId (or "platform") */
+const timezoneCache = new Map<string, string>();
 
-export async function getAppTimezone(): Promise<string> {
-  if (cachedTimezone) return cachedTimezone;
-  cachedTimezone = (await getSetting("timezone", DEFAULT_TIMEZONE)) || DEFAULT_TIMEZONE;
-  return cachedTimezone;
+export async function getAppTimezone(tenantId?: string | null): Promise<string> {
+  const key = tenantId ?? "platform";
+  if (timezoneCache.has(key)) return timezoneCache.get(key)!;
+
+  const tz =
+    (await getSetting("timezone", DEFAULT_TIMEZONE, tenantId)) || DEFAULT_TIMEZONE;
+  timezoneCache.set(key, tz);
+  return tz;
+}
+
+export function clearTimezoneCache(tenantId?: string | null) {
+  if (tenantId === undefined) {
+    timezoneCache.clear();
+  } else {
+    timezoneCache.delete(tenantId ?? "platform");
+  }
+  clearSettingsCache(tenantId);
 }

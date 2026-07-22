@@ -22,7 +22,8 @@ function entryUrl(entry: PrecacheEntry | string): string {
  */
 const precacheEntries = (self.__SW_MANIFEST || []).filter((entry) => {
   const url = entryUrl(entry);
-  return url === "/~offline" || url.startsWith("/icons/") || url.startsWith("/logo");
+  // Platform PWA assets only — do not precache tenant uploads under /uploads/
+  return url === "/~offline" || url.startsWith("/icons/") || /^\/logo[^/]*$/.test(url) || url.startsWith("/logo");
 });
 
 const serwist = new Serwist({

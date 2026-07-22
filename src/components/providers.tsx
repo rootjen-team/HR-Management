@@ -13,9 +13,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <SWRConfig
       value={{
         fetcher,
-        revalidateOnFocus: false,
-        revalidateOnReconnect: false,
-        revalidateIfStale: false,
+        // Revalidate when a cached screen becomes active again. This keeps
+        // navigation and component remounts current without polling.
+        revalidateOnFocus: true,
+        revalidateOnReconnect: true,
+        revalidateIfStale: true,
         refreshInterval: 0,
         dedupingInterval: 5000,
         keepPreviousData: true,

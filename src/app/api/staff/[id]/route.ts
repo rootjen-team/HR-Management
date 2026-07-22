@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { staff, sections, shifts } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission, createAuditLog } from "@/lib/api-utils";
@@ -11,6 +11,8 @@ import {
   buildStaffContactFieldErrors,
   getStaffMutationError,
 } from "@/lib/staff-mutation";
+import { withTenant } from "@/lib/with-tenant";
+import { loadTenantForRequest } from "@/lib/api-tenant";
 
 export async function GET(
   request: NextRequest,
@@ -18,9 +20,13 @@ export async function GET(
 ) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "staff:view")) {
+    if (!requireAuth(user) || !(await requirePermission(user, "staff:view"))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const tenantResult = await loadTenantForRequest(request, user);
+    if ("error" in tenantResult) return tenantResult.error;
+    const { tenant } = tenantResult;
 
     const { id } = await params;
 
@@ -49,9 +55,15 @@ export async function GET(
         updatedAt: staff.updatedAt,
       })
       .from(staff)
-      .leftJoin(sections, eq(staff.sectionId, sections.id))
-      .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
-      .where(eq(staff.id, id))
+      .leftJoin(
+        sections,
+        and(eq(staff.sectionId, sections.id), eq(sections.tenantId, tenant.id))
+      )
+      .leftJoin(
+        shifts,
+        and(eq(staff.defaultShiftId, shifts.id), eq(shifts.tenantId, tenant.id))
+      )
+      .where(withTenant(tenant.id, staff.tenantId, eq(staff.id, id)))
       .limit(1);
 
     if (result.length === 0) {
@@ -78,9 +90,13 @@ export async function PUT(
 ) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "staff:edit")) {
+    if (!requireAuth(user) || !(await requirePermission(user, "staff:edit"))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const tenantResult = await loadTenantForRequest(request, user);
+    if ("error" in tenantResult) return tenantResult.error;
+    const { tenant } = tenantResult;
 
     const { id } = await params;
     const body = await request.json();
@@ -93,14 +109,23 @@ export async function PUT(
       );
     }
 
-    const existing = await db.select().from(staff).where(eq(staff.id, id)).limit(1);
+    const existing = await db
+      .select()
+      .from(staff)
+      .where(withTenant(tenant.id, staff.tenantId, eq(staff.id, id)))
+      .limit(1);
     if (existing.length === 0) {
       return NextResponse.json({ error: "Staff not found" }, { status: 404 });
     }
 
     const fullName = buildFullName(parsed.data.firstName, parsed.data.lastName);
 
-    const contactConflicts = await findStaffContactConflicts(parsed.data.mobile, parsed.data.nic, id);
+    const contactConflicts = await findStaffContactConflicts(
+      tenant.id,
+      parsed.data.mobile,
+      parsed.data.nic,
+      id
+    );
     if (contactConflicts.length > 0) {
       return NextResponse.json(
         { error: "Validation failed", fieldErrors: buildStaffContactFieldErrors(contactConflicts) },
@@ -123,9 +148,11 @@ export async function PUT(
         status: parsed.data.status,
         notes: parsed.data.notes || null,
       })
-      .where(eq(staff.id, id));
+      .where(withTenant(tenant.id, staff.tenantId, eq(staff.id, id)));
 
-    await createAuditLog(user.userId, "update", "staff", id, `Updated staff: ${fullName}`);
+    await createAuditLog(user.userId, "update", "staff", id, `Updated staff: ${fullName}`, undefined, {
+      tenantId: tenant.id,
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -140,20 +167,39 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "staff:delete")) {
+  if (!requireAuth(user) || !(await requirePermission(user, "staff:delete"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  const tenantResult = await loadTenantForRequest(request, user);
+  if ("error" in tenantResult) return tenantResult.error;
+  const { tenant } = tenantResult;
+
   const { id } = await params;
 
-  const existing = await db.select().from(staff).where(eq(staff.id, id)).limit(1);
+  const existing = await db
+    .select()
+    .from(staff)
+    .where(withTenant(tenant.id, staff.tenantId, eq(staff.id, id)))
+    .limit(1);
   if (existing.length === 0) {
     return NextResponse.json({ error: "Staff not found" }, { status: 404 });
   }
 
-  await db.update(staff).set({ status: "inactive" }).where(eq(staff.id, id));
+  await db
+    .update(staff)
+    .set({ status: "inactive" })
+    .where(withTenant(tenant.id, staff.tenantId, eq(staff.id, id)));
 
-  await createAuditLog(user.userId, "deactivate", "staff", id, `Deactivated staff: ${existing[0].fullName}`);
+  await createAuditLog(
+    user.userId,
+    "deactivate",
+    "staff",
+    id,
+    `Deactivated staff: ${existing[0].fullName}`,
+    undefined,
+    { tenantId: tenant.id }
+  );
 
   return NextResponse.json({ success: true });
 }
@@ -164,9 +210,13 @@ export async function PATCH(
 ) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "staff:edit")) {
+    if (!requireAuth(user) || !(await requirePermission(user, "staff:edit"))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const tenantResult = await loadTenantForRequest(request, user);
+    if ("error" in tenantResult) return tenantResult.error;
+    const { tenant } = tenantResult;
 
     const { id } = await params;
     const body = await request.json();
@@ -175,7 +225,11 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid action" }, { status: 400 });
     }
 
-    const existing = await db.select().from(staff).where(eq(staff.id, id)).limit(1);
+    const existing = await db
+      .select()
+      .from(staff)
+      .where(withTenant(tenant.id, staff.tenantId, eq(staff.id, id)))
+      .limit(1);
     if (existing.length === 0) {
       return NextResponse.json({ error: "Staff not found" }, { status: 404 });
     }
@@ -185,6 +239,7 @@ export async function PATCH(
     }
 
     const contactConflicts = await findStaffContactConflicts(
+      tenant.id,
       existing[0].mobile,
       existing[0].nic,
       id
@@ -196,14 +251,19 @@ export async function PATCH(
       );
     }
 
-    await db.update(staff).set({ status: "active" }).where(eq(staff.id, id));
+    await db
+      .update(staff)
+      .set({ status: "active" })
+      .where(withTenant(tenant.id, staff.tenantId, eq(staff.id, id)));
 
     await createAuditLog(
       user.userId,
       "restore",
       "staff",
       id,
-      `Restored staff: ${existing[0].fullName}`
+      `Restored staff: ${existing[0].fullName}`,
+      undefined,
+      { tenantId: tenant.id }
     );
 
     return NextResponse.json({ success: true });

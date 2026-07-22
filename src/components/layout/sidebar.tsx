@@ -11,124 +11,140 @@ import {
   FileBarChart2,
   User,
   BarChart3,
-  Settings,
   Shield,
   LogOut,
   Moon,
   Sun,
   Menu,
   X,
-  KeyRound,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { RoleName } from "@/lib/permissions";
-import { canAccessRoute, getNavItems, hasPermission, isNavActive, ROLES, DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions";
+import {
+  canAccessRoute,
+  getNavItems,
+  hasPermission,
+  isNavActive,
+  ROLES,
+  DEFAULT_ROLE_PERMISSIONS,
+} from "@/lib/permissions";
 import { preloadHtml5Qrcode } from "@/lib/qr-scanner";
-import { Logo } from "@/components/brand/logo";
+import { BrandMark } from "@/components/brand/brand-mark";
 
 interface SidebarProps {
   user: {
     fullName: string;
     email: string;
-    role: RoleName;
+    role: string;
+    tenantSlug?: string | null;
     permissions?: string[];
+    isSuperAdmin?: boolean;
   };
+  branding?: {
+    brandName: string;
+    themePrimary: string;
+    logoUrl: string | null;
+  } | null;
   mobileOpen: boolean;
   onMobileOpenChange: (open: boolean) => void;
 }
 
 const navIcons: Record<string, typeof QrCode> = {
-  "/dashboard": LayoutDashboard,
-  "/users": UserCog,
-  "/staff": Users,
-  "/attendance": QrCode,
-  "/attendance/manual": ClipboardList,
-  "/attendance/activity": BarChart3,
-  "/attendance/reports/today": FileBarChart2,
-  "/attendance/reports/all": FileBarChart2,
-  "/attendance/reports/individual": User,
-  "/settings": Settings,
-  "/audit": Shield,
-  "/permissions": KeyRound,
+  dashboard: LayoutDashboard,
+  users: UserCog,
+  staff: Users,
+  attendance: QrCode,
+  "attendance/manual": ClipboardList,
+  "attendance/activity": BarChart3,
+  "attendance/reports/today": FileBarChart2,
+  "attendance/reports/all": FileBarChart2,
+  "attendance/reports/individual": User,
+  audit: Shield,
 };
 
-const managerNavOrder = ["/attendance", "/attendance/reports/today", "/profile"];
-const adminNavOrder = [
-  "/dashboard",
-  "/users",
-  "/staff",
-  "/attendance",
-  "/attendance/manual",
-  "/attendance/activity",
-  "/attendance/reports/all",
-  "/attendance/reports/individual",
-  "/settings",
-  "/audit",
-  "/permissions",
-  "/profile",
-];
+function pathKey(href: string, slug?: string | null) {
+  const prefix = slug ? `/${slug}/` : "/";
+  return href.startsWith(prefix) ? href.slice(prefix.length) : href.replace(/^\//, "");
+}
 
-export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) {
+export function Sidebar({ user, branding, mobileOpen, onMobileOpenChange }: SidebarProps) {
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
+  const slug = user.tenantSlug;
+  const isSuperAdmin = user.isSuperAdmin || user.role === ROLES.SUPER_ADMIN;
   const permissions =
     user.permissions?.length
       ? user.permissions
-      : DEFAULT_ROLE_PERMISSIONS[user.role] ?? [];
+      : DEFAULT_ROLE_PERMISSIONS[user.role as keyof typeof DEFAULT_ROLE_PERMISSIONS] ?? [];
 
   const filteredNav = useMemo(() => {
-    const items = getNavItems()
+    const items = getNavItems(slug)
       .filter((item) => {
-        if (item.permission === "__super_admin_only__") {
-          return user.role === ROLES.SUPER_ADMIN;
-        }
-        if (item.href === "/attendance/reports/today") {
-          return hasPermission(user.role, "attendance_reports_today:view", permissions);
-        }
-        return canAccessRoute(user.role, item.href, permissions);
+        return canAccessRoute(item.href, permissions, {
+          isSuperAdmin,
+          roleName: user.role,
+        });
       })
       .map((item) => ({
         ...item,
-        icon: navIcons[item.href] || QrCode,
+        icon: navIcons[pathKey(item.href, slug)] || QrCode,
       }));
 
-    const order = user.role === ROLES.MANAGER ? managerNavOrder : adminNavOrder;
+    const isManagerLike =
+      user.role === ROLES.MANAGER ||
+      (!permissions.includes("dashboard:view") && permissions.includes("attendance_scan:view"));
 
-    return [...items].sort((a, b) => {
-      const ai = order.indexOf(a.href);
-      const bi = order.indexOf(b.href);
-      return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
-    });
-  }, [user.role, permissions]);
+    if (isManagerLike) {
+      const order = [
+        `${slug ? `/${slug}` : ""}/attendance`,
+        `${slug ? `/${slug}` : ""}/attendance/reports/today`,
+      ];
+      return [...items].sort((a, b) => {
+        const ai = order.indexOf(a.href);
+        const bi = order.indexOf(b.href);
+        return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+      });
+    }
 
-  const homeHref =
-    user.role === ROLES.MANAGER && !permissions.includes("dashboard:view")
-      ? "/attendance"
-      : canAccessRoute(user.role, "/dashboard", permissions)
-        ? "/dashboard"
-        : "/attendance";
-  const isManager = user.role === ROLES.MANAGER;
+    return items;
+  }, [user.role, permissions, slug, isSuperAdmin]);
+
+  const homeHref = hasPermission("dashboard:view", permissions, isSuperAdmin)
+    ? `/${slug}/dashboard`
+    : hasPermission("attendance_scan:view", permissions, false)
+      ? `/${slug}/attendance`
+      : `/${slug}/profile`;
+
+  const isManagerLike =
+    user.role === ROLES.MANAGER ||
+    (!permissions.includes("dashboard:view") && permissions.includes("attendance_scan:view"));
 
   const handleLogout = async () => {
     await fetch("/api/auth/change-password", { method: "DELETE" });
     window.location.href = "/login";
   };
 
+  const brandName = branding?.brandName || "Attendance";
+
   const NavContent = () => (
     <>
       <div className="flex h-16 items-center border-b px-4">
-        <Link href={homeHref} className="flex items-center min-w-0 py-1">
-          <Logo variant="text" size="sm" priority />
+        <Link href={homeHref} className="flex items-center min-w-0 gap-2 py-1">
+          <BrandMark
+            name={brandName}
+            logoUrl={branding?.logoUrl}
+            color={branding?.themePrimary}
+            size="sm"
+          />
         </Link>
       </div>
 
       <nav className="flex-1 space-y-1 p-4">
         {filteredNav.map((item) => {
           const active = isNavActive(pathname, item.href);
-          const emphasizeScan = isManager && item.href === "/attendance";
+          const emphasizeScan = isManagerLike && item.href.endsWith("/attendance");
 
           return (
             <Link
@@ -136,7 +152,7 @@ export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) 
               href={item.href}
               onClick={() => onMobileOpenChange(false)}
               onPointerEnter={
-                item.href === "/attendance"
+                item.href.endsWith("/attendance")
                   ? () => {
                       void preloadHtml5Qrcode();
                     }
@@ -159,12 +175,14 @@ export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) 
 
       <div className="border-t p-4 space-y-2">
         <Link
-          href="/profile"
+          href={`/${slug}/profile`}
           className="block rounded-lg px-3 py-2 hover:bg-accent"
           onClick={() => onMobileOpenChange(false)}
         >
           <p className="text-sm font-medium truncate">{user.fullName}</p>
-          <p className="text-xs text-muted-foreground capitalize truncate">{user.role.replace("_", " ")}</p>
+          <p className="text-xs text-muted-foreground capitalize truncate">
+            {user.role.replace("_", " ")}
+          </p>
         </Link>
         <div className="flex gap-2">
           <Button
@@ -197,7 +215,12 @@ export function Sidebar({ user, mobileOpen, onMobileOpenChange }: SidebarProps) 
           {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </Button>
         <Link href={homeHref} className="min-w-0 flex-1 py-1" onClick={() => onMobileOpenChange(false)}>
-          <Logo variant="text" size="sm" priority />
+          <BrandMark
+            name={brandName}
+            logoUrl={branding?.logoUrl}
+            color={branding?.themePrimary}
+            size="sm"
+          />
         </Link>
       </header>
 

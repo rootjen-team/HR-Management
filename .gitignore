@@ -39,5 +39,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# drizzle
-drizzle/
+# drizzle kit output (keep SQL migrations)
+drizzle/meta/
+# uploaded tenant assets
+public/uploads/
+uploads/

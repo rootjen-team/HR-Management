@@ -1,13 +1,8 @@
 import { NextRequest } from "next/server";
 import { verifyToken } from "./jwt";
 import type { JWTPayload } from "./jwt";
-import { hasPermission, DEFAULT_ROLE_PERMISSIONS, type RoleName } from "./permissions";
-
-function getEffectivePermissions(user: JWTPayload): string[] | undefined {
-  return user.permissions?.length
-    ? user.permissions
-    : DEFAULT_ROLE_PERMISSIONS[user.role as RoleName];
-}
+import { hasPermission, ROLES } from "./permissions";
+import { getPermissionsByRoleId } from "./permission-service";
 
 export async function getAuthFromRequest(
   request: NextRequest
@@ -17,25 +12,64 @@ export async function getAuthFromRequest(
   return verifyToken(token);
 }
 
-export function requireAuth(
-  user: JWTPayload | null
-): user is JWTPayload {
+export function requireAuth(user: JWTPayload | null): user is JWTPayload {
   return user !== null;
 }
 
-export function requirePermission(
-  user: JWTPayload,
-  permission: string
-): boolean {
-  return hasPermission(user.role as RoleName, permission, getEffectivePermissions(user));
+export function isSuperAdmin(user: JWTPayload): boolean {
+  return user.role === ROLES.SUPER_ADMIN;
 }
 
-export function requireAnyPermission(
+/**
+ * Resolve live permissions from DB by roleId (immediate updates).
+ * Falls back to JWT snapshot / empty.
+ */
+export async function resolveLivePermissions(user: JWTPayload): Promise<string[]> {
+  if (isSuperAdmin(user)) {
+    const { ALL_PERMISSION_KEYS } = await import("./permissions");
+    return [...ALL_PERMISSION_KEYS];
+  }
+  if (user.roleId) {
+    try {
+      return await getPermissionsByRoleId(user.roleId, user.role);
+    } catch {
+      return user.permissions ?? [];
+    }
+  }
+  return user.permissions ?? [];
+}
+
+export function requirePermissionSync(
+  user: JWTPayload,
+  permission: string,
+  livePermissions?: string[]
+): boolean {
+  return hasPermission(permission, livePermissions ?? user.permissions, isSuperAdmin(user));
+}
+
+export async function requirePermission(
+  user: JWTPayload,
+  permission: string
+): Promise<boolean> {
+  const perms = await resolveLivePermissions(user);
+  return hasPermission(permission, perms, isSuperAdmin(user));
+}
+
+export async function requireAnyPermission(
   user: JWTPayload,
   permissions: string[]
+): Promise<boolean> {
+  const perms = await resolveLivePermissions(user);
+  return permissions.some((p) => hasPermission(p, perms, isSuperAdmin(user)));
+}
+
+/** Ensure the authenticated user may access the given tenant. */
+export function requireTenantAccess(
+  user: JWTPayload,
+  tenantId: string
 ): boolean {
-  const effective = getEffectivePermissions(user);
-  return permissions.some((p) => hasPermission(user.role as RoleName, p, effective));
+  if (isSuperAdmin(user)) return true;
+  return user.tenantId === tenantId;
 }
 
 export async function resolveUserIdForDb(
@@ -59,12 +93,26 @@ export async function createAuditLog(
   entity?: string,
   entityId?: string,
   details?: string,
-  ipAddress?: string
+  ipAddress?: string,
+  options?: {
+    tenantId?: string | null;
+    before?: unknown;
+    after?: unknown;
+  }
 ) {
   const { db } = await import("@/db");
   const { auditLogs } = await import("@/db/schema");
 
-  const entry = { action, entity, entityId, details, ipAddress };
+  const entry = {
+    action,
+    entity,
+    entityId,
+    details,
+    ipAddress,
+    tenantId: options?.tenantId ?? undefined,
+    beforeJson: options?.before != null ? JSON.stringify(options.before) : undefined,
+    afterJson: options?.after != null ? JSON.stringify(options.after) : undefined,
+  };
 
   try {
     await db.insert(auditLogs).values({
@@ -73,7 +121,6 @@ export async function createAuditLog(
     });
   } catch (error) {
     const err = error as { code?: string };
-    // Stale auth cookie after DB reset/reseed — don't fail the main request.
     if (err.code === "ER_NO_REFERENCED_ROW_2" && userId) {
       try {
         await db.insert(auditLogs).values(entry);

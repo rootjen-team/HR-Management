@@ -2,14 +2,17 @@
 
 import { useCallback } from "react";
 import useSWR from "swr";
-import type { RoleName } from "@/lib/permissions";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, ROLES } from "@/lib/permissions";
 import { fetcher } from "@/lib/fetcher";
 import { AUTH_ME_KEY } from "@/lib/swr-keys";
 
 interface AuthMeResponse {
   permissions?: string[];
-  role?: RoleName;
+  role?: string;
+  roleId?: number;
+  tenantId?: string | null;
+  tenantSlug?: string | null;
+  isSuperAdmin?: boolean;
 }
 
 export function usePermissions() {
@@ -21,27 +24,32 @@ export function usePermissions() {
 
   const permissions = data?.permissions ?? [];
   const role = data?.role ?? null;
+  const isSuperAdmin = data?.isSuperAdmin ?? role === ROLES.SUPER_ADMIN;
   const loading = isLoading && !data;
 
   const can = useCallback(
     (permission: string) => {
       if (!role) return false;
-      return hasPermission(role, permission, permissions);
+      return hasPermission(permission, permissions, isSuperAdmin);
     },
-    [role, permissions]
+    [role, permissions, isSuperAdmin]
   );
 
   const canAny = useCallback(
     (perms: string[]) => {
       if (!role) return false;
-      return perms.some((p) => hasPermission(role, p, permissions));
+      return perms.some((p) => hasPermission(p, permissions, isSuperAdmin));
     },
-    [role, permissions]
+    [role, permissions, isSuperAdmin]
   );
 
   return {
     permissions,
     role,
+    roleId: data?.roleId ?? null,
+    tenantId: data?.tenantId ?? null,
+    tenantSlug: data?.tenantSlug ?? null,
+    isSuperAdmin,
     loading,
     error: error?.message ?? null,
     can,

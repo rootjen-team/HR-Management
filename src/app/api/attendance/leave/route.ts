@@ -11,13 +11,19 @@ import {
 } from "@/lib/api-utils";
 import { markLeaveSchema } from "@/lib/validations";
 import { parseDateString } from "@/lib/utils";
+import { withTenant } from "@/lib/with-tenant";
+import { loadTenantForRequest } from "@/lib/api-tenant";
 
 export async function POST(request: NextRequest) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "attendance_reports:mark_leave")) {
+    if (!requireAuth(user) || !(await requirePermission(user, "attendance_reports:mark_leave"))) {
       return NextResponse.json({ error: "Forbidden - admin only" }, { status: 403 });
     }
+
+    const tenantResult = await loadTenantForRequest(request, user);
+    if ("error" in tenantResult) return tenantResult.error;
+    const { tenant } = tenantResult;
 
     const body = await request.json();
     const parsed = markLeaveSchema.safeParse(body);
@@ -44,7 +50,7 @@ export async function POST(request: NextRequest) {
         })
         .from(attendance)
         .innerJoin(staff, eq(attendance.staffId, staff.id))
-        .where(eq(attendance.id, attendanceId))
+        .where(and(eq(attendance.tenantId, tenant.id), eq(attendance.id, attendanceId)))
         .limit(1);
 
       if (record.length === 0) {
@@ -64,9 +70,10 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      await db.update(attendance).set({ status: "leave" }).where(eq(attendance.id, attendanceId));
+      await db.update(attendance).set({ status: "leave" }).where(and(eq(attendance.tenantId, tenant.id), eq(attendance.id, attendanceId)));
 
       await db.insert(attendanceLogs).values({
+        tenantId: tenant.id,
         attendanceId,
         staffId: row.staffId,
         action: "manual_edit",
@@ -92,7 +99,7 @@ export async function POST(request: NextRequest) {
     const staffMember = await db
       .select({ id: staff.id, fullName: staff.fullName, status: staff.status })
       .from(staff)
-      .where(eq(staff.id, staffId))
+      .where(and(eq(staff.tenantId, tenant.id), eq(staff.id, staffId)))
       .limit(1);
 
     if (staffMember.length === 0) {
@@ -112,7 +119,7 @@ export async function POST(request: NextRequest) {
         status: attendance.status,
       })
       .from(attendance)
-      .where(and(eq(attendance.staffId, staffId), eq(attendance.date, parsedDate)))
+      .where(and(eq(attendance.tenantId, tenant.id), eq(attendance.staffId, staffId), eq(attendance.date, parsedDate)))
       .limit(1);
 
     if (existing.length > 0) {
@@ -129,9 +136,10 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      await db.update(attendance).set({ status: "leave" }).where(eq(attendance.id, row.id));
+      await db.update(attendance).set({ status: "leave" }).where(and(eq(attendance.tenantId, tenant.id), eq(attendance.id, row.id)));
 
       await db.insert(attendanceLogs).values({
+        tenantId: tenant.id,
         attendanceId: row.id,
         staffId,
         action: "manual_edit",
@@ -151,6 +159,7 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await db.insert(attendance).values({
+      tenantId: tenant.id,
       staffId,
       date: parsedDate,
       status: "leave",
@@ -161,6 +170,7 @@ export async function POST(request: NextRequest) {
     const newAttendanceId = result[0].insertId;
 
     await db.insert(attendanceLogs).values({
+      tenantId: tenant.id,
       attendanceId: newAttendanceId,
       staffId,
       action: "manual_edit",

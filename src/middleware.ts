@@ -1,9 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/jwt";
-import { canAccessRoute, getDefaultRoute, DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions";
-import type { RoleName } from "@/lib/permissions";
+import {
+  canAccessRoute,
+  getDefaultRoute,
+  DEFAULT_ROLE_PERMISSIONS,
+  ROLES,
+  extractTenantSlugFromPath,
+  type RoleName,
+} from "@/lib/permissions";
 
-const PUBLIC_PATHS = ["/api/auth/login", "/~offline", "/manifest.webmanifest"];
+const PUBLIC_PATHS = [
+  "/api/auth/login",
+  "/api/public/",
+  "/~offline",
+  "/manifest.webmanifest",
+];
 
 function rolePermissions(payload: {
   role: string;
@@ -37,7 +48,6 @@ export async function middleware(request: NextRequest) {
 
   const token = request.cookies.get("auth_token")?.value;
 
-  // Already signed in: never show the login form (PWA start_url and /login visits).
   if (pathname.startsWith("/login")) {
     if (token) {
       const payload = await verifyToken(token);
@@ -47,7 +57,14 @@ export async function middleware(request: NextRequest) {
         }
         const { role, permissions } = rolePermissions(payload);
         return NextResponse.redirect(
-          new URL(getDefaultRoute(role, permissions), request.url)
+          new URL(
+            getDefaultRoute(permissions, {
+              roleName: role,
+              tenantSlug: payload.tenantSlug,
+              isSuperAdmin: role === ROLES.SUPER_ADMIN,
+            }),
+            request.url
+          )
         );
       }
     }
@@ -72,24 +89,84 @@ export async function middleware(request: NextRequest) {
   }
 
   const { role, permissions } = rolePermissions(payload);
+  const isSuperAdmin = role === ROLES.SUPER_ADMIN;
 
-  if (payload.mustChangePassword && !pathname.startsWith("/change-password") && !pathname.startsWith("/api/auth/change-password")) {
+  if (
+    payload.mustChangePassword &&
+    !pathname.startsWith("/change-password") &&
+    !pathname.startsWith("/api/auth/change-password")
+  ) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Password change required" }, { status: 403 });
     }
     return NextResponse.redirect(new URL("/change-password", request.url));
   }
 
-  if (!canAccessRoute(role, pathname, permissions)) {
+  // Tenant slug isolation for page routes
+  const pathSlug = extractTenantSlugFromPath(pathname);
+  if (pathSlug && !isSuperAdmin) {
+    if (!payload.tenantSlug || payload.tenantSlug !== pathSlug) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      return NextResponse.redirect(
+        new URL(
+          getDefaultRoute(permissions, {
+            roleName: role,
+            tenantSlug: payload.tenantSlug,
+            isSuperAdmin,
+          }),
+          request.url
+        )
+      );
+    }
+  }
+
+  // Super Admin should use /super-admin/* — redirect away from tenant ops URLs
+  // unless they explicitly navigate (allowed for support). Still enforce canAccessRoute.
+
+  // Legacy flat routes (pre-multi-tenant bookmarks): rewrite to tenant slug
+  const legacyPrefixes = [
+    "/dashboard",
+    "/staff",
+    "/users",
+    "/attendance",
+    "/settings",
+    "/audit",
+    "/permissions",
+    "/profile",
+  ];
+  if (
+    !isSuperAdmin &&
+    payload.tenantSlug &&
+    legacyPrefixes.some((p) => pathname === p || pathname.startsWith(p + "/"))
+  ) {
+    return NextResponse.redirect(
+      new URL(`/${payload.tenantSlug}${pathname}`, request.url)
+    );
+  }
+
+  if (!canAccessRoute(pathname, permissions, { isSuperAdmin, roleName: role })) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    return NextResponse.redirect(new URL(getDefaultRoute(role, permissions), request.url));
+    return NextResponse.redirect(
+      new URL(
+        getDefaultRoute(permissions, {
+          roleName: role,
+          tenantSlug: payload.tenantSlug,
+          isSuperAdmin,
+        }),
+        request.url
+      )
+    );
   }
 
   const response = NextResponse.next();
   response.headers.set("x-user-id", payload.userId);
   response.headers.set("x-user-role", payload.role);
+  if (payload.tenantId) response.headers.set("x-tenant-id", payload.tenantId);
+  if (payload.tenantSlug) response.headers.set("x-tenant-slug", payload.tenantSlug);
   return response;
 }
 

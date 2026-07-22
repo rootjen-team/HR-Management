@@ -1,20 +1,22 @@
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { staff } from "@/db/schema";
+import { withTenant } from "@/lib/with-tenant";
 
 export type StaffContactField = "mobile" | "nic";
 
 export async function findStaffContactConflicts(
+  tenantId: string,
   mobile: string,
   nic: string,
   excludeId?: string
 ): Promise<StaffContactField[]> {
   const mobileWhere = excludeId
-    ? and(ne(staff.id, excludeId), eq(staff.mobile, mobile))
-    : eq(staff.mobile, mobile);
+    ? withTenant(tenantId, staff.tenantId, ne(staff.id, excludeId), eq(staff.mobile, mobile))
+    : withTenant(tenantId, staff.tenantId, eq(staff.mobile, mobile));
   const nicWhere = excludeId
-    ? and(ne(staff.id, excludeId), eq(staff.nic, nic))
-    : eq(staff.nic, nic);
+    ? withTenant(tenantId, staff.tenantId, ne(staff.id, excludeId), eq(staff.nic, nic))
+    : withTenant(tenantId, staff.tenantId, eq(staff.nic, nic));
 
   const [mobileConflict, nicConflict] = await Promise.all([
     db.select({ id: staff.id }).from(staff).where(mobileWhere).limit(1),
@@ -56,7 +58,7 @@ export function getStaffMutationError(error: unknown, fallback: string): string 
     return "Database connection failed. Please try again in a moment.";
   }
   if (err.code === "ER_BAD_FIELD_ERROR") {
-    return "Database schema is out of date. Run the staff migration on the database.";
+    return "Database schema is out of date. Run the multi-tenant migration on the database.";
   }
   if (process.env.NODE_ENV === "development" && err.sqlMessage) {
     return err.sqlMessage;

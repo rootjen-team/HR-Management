@@ -13,6 +13,8 @@ import {
   toPublicReportRecord,
   type AttendanceRecordWithMetrics,
 } from "@/lib/attendance-report-utils";
+import { withTenant } from "@/lib/with-tenant";
+import { loadTenantForRequest } from "@/lib/api-tenant";
 
 interface RangeRecord {
   id: number;
@@ -116,9 +118,13 @@ function groupRecordsByStaff(records: SerializedRangeRecord[]): StaffGroup[] {
 
 export async function GET(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "attendance_reports:view")) {
+  if (!requireAuth(user) || !(await requirePermission(user, "attendance_reports:view"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+
+    const tenantResult = await loadTenantForRequest(request, user);
+    if ("error" in tenantResult) return tenantResult.error;
+    const { tenant } = tenantResult;
 
   const { searchParams } = new URL(request.url);
   const startDate = searchParams.get("startDate");
@@ -137,14 +143,15 @@ export async function GET(request: NextRequest) {
   }
 
   const conditions = [
+    eq(attendance.tenantId, tenant.id),
     gte(attendance.date, parseDateString(startDate)),
     lte(attendance.date, parseDateString(endDate)),
   ];
 
   if (staffId) conditions.push(eq(attendance.staffId, staffId));
 
-  const defaultGrace = parseInt(await getSetting("grace_minutes", "15"), 10) || 15;
-  const timeZone = await getAppTimezone();
+  const defaultGrace = parseInt(await getSetting("grace_minutes", "15", tenant.id), 10) || 15;
+  const timeZone = await getAppTimezone(tenant.id);
 
   const records = await db
     .select({
@@ -165,9 +172,9 @@ export async function GET(request: NextRequest) {
       gracePeriodMinutes: shifts.gracePeriodMinutes,
     })
     .from(attendance)
-    .innerJoin(staff, eq(attendance.staffId, staff.id))
-    .leftJoin(sections, eq(staff.sectionId, sections.id))
-    .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
+    .innerJoin(staff, and(eq(attendance.staffId, staff.id), eq(staff.tenantId, tenant.id)))
+    .leftJoin(sections, and(eq(staff.sectionId, sections.id), eq(sections.tenantId, tenant.id)))
+    .leftJoin(shifts, and(eq(staff.defaultShiftId, shifts.id), eq(shifts.tenantId, tenant.id)))
     .where(
       sectionId
         ? and(...conditions, eq(staff.sectionId, parseInt(sectionId)))
@@ -203,7 +210,7 @@ export async function GET(request: NextRequest) {
       })
       .from(staff)
       .leftJoin(sections, eq(staff.sectionId, sections.id))
-      .where(eq(staff.id, staffId))
+      .where(and(eq(staff.tenantId, tenant.id), eq(staff.id, staffId)))
       .limit(1);
 
     if (!staffInfo) {

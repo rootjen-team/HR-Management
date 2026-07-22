@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { attendance } from "@/db/schema";
 import { getAuthFromRequest, requireAuth, requirePermission } from "@/lib/api-utils";
@@ -10,13 +10,20 @@ import {
   getFirstValidationError,
 } from "@/lib/staff-resolve";
 import { getTodayDate, parseDateString } from "@/lib/utils";
+import { getAppTimezone } from "@/lib/app-timezone";
+import { withTenant } from "@/lib/with-tenant";
+import { loadTenantForRequest } from "@/lib/api-tenant";
 
 export async function POST(request: NextRequest) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "attendance_scan:view")) {
+    if (!requireAuth(user) || !(await requirePermission(user, "attendance_scan:view"))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const tenantResult = await loadTenantForRequest(request, user);
+    if ("error" in tenantResult) return tenantResult.error;
+    const { tenant } = tenantResult;
 
     const body = await request.json();
     const parsed = staffLookupSchema.safeParse(body);
@@ -28,7 +35,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const resolved = await resolveStaffByIdentifier(parsed.data.staffId);
+    const resolved = await resolveStaffByIdentifier(parsed.data.staffId, tenant.id);
     if (!resolved) {
       return NextResponse.json(
         { error: "Staff not found. Scan a valid QR code or enter a correct employee number." },
@@ -43,7 +50,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const today = getTodayDate();
+    const timeZone = await getAppTimezone(tenant.id);
+    const today = getTodayDate(timeZone);
     const existing = await db
       .select({
         checkIn: attendance.checkIn,
@@ -52,7 +60,9 @@ export async function POST(request: NextRequest) {
       })
       .from(attendance)
       .where(
-        and(
+        withTenant(
+          tenant.id,
+          attendance.tenantId,
           eq(attendance.staffId, resolved.id),
           eq(attendance.date, parseDateString(today)),
         ),

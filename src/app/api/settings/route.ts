@@ -1,30 +1,51 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { systemSettings } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission, createAuditLog } from "@/lib/api-utils";
+import {
+  getAuthFromRequest,
+  requireAuth,
+  isSuperAdmin,
+  createAuditLog,
+} from "@/lib/api-utils";
 import { settingsSchema } from "@/lib/validations";
-import { clearSettingsCache } from "@/lib/settings";
+import {
+  clearSettingsCache,
+  getSetting,
+  OPERATIONAL_SETTING_KEYS,
+  OPERATIONAL_SETTING_FALLBACKS,
+} from "@/lib/settings";
+import { clearTimezoneCache } from "@/lib/app-timezone";
+import { loadTenantForRequest } from "@/lib/api-tenant";
+import { withTenant } from "@/lib/with-tenant";
 
 export async function GET(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "settings:view")) {
+  if (!requireAuth(user) || !isSuperAdmin(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const settings = await db.select().from(systemSettings);
+  const tenantResult = await loadTenantForRequest(request, user);
+  if ("error" in tenantResult) return tenantResult.error;
+  const { tenant } = tenantResult;
+
   const settingsMap: Record<string, string> = {};
-  settings.forEach((s) => {
-    settingsMap[s.key] = s.value;
-  });
+  for (const key of OPERATIONAL_SETTING_KEYS) {
+    settingsMap[key] = await getSetting(key, OPERATIONAL_SETTING_FALLBACKS[key], tenant.id);
+  }
+
   return NextResponse.json(settingsMap);
 }
 
 export async function PUT(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || !requirePermission(user, "settings:edit")) {
+  if (!requireAuth(user) || !isSuperAdmin(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+
+  const tenantResult = await loadTenantForRequest(request, user);
+  if ("error" in tenantResult) return tenantResult.error;
+  const { tenant } = tenantResult;
 
   const body = await request.json();
   const parsed = settingsSchema.safeParse(body);
@@ -40,22 +61,36 @@ export async function PUT(request: NextRequest) {
     const existing = await db
       .select()
       .from(systemSettings)
-      .where(eq(systemSettings.key, key))
+      .where(withTenant(tenant.id, systemSettings.tenantId, eq(systemSettings.key, key)))
       .limit(1);
 
     if (existing.length > 0) {
       await db
         .update(systemSettings)
         .set({ value: String(value) })
-        .where(eq(systemSettings.key, key));
+        .where(withTenant(tenant.id, systemSettings.tenantId, eq(systemSettings.key, key)));
     } else {
-      await db.insert(systemSettings).values({ key, value: String(value), updatedAt: new Date() });
+      await db.insert(systemSettings).values({
+        tenantId: tenant.id,
+        key,
+        value: String(value),
+        updatedAt: new Date(),
+      });
     }
   }
 
-  clearSettingsCache();
+  clearSettingsCache(tenant.id);
+  clearTimezoneCache(tenant.id);
 
-  await createAuditLog(user.userId, "update_settings", "system_settings", undefined, JSON.stringify(parsed.data));
+  await createAuditLog(
+    user.userId,
+    "update_settings",
+    "system_settings",
+    undefined,
+    JSON.stringify(parsed.data),
+    undefined,
+    { tenantId: tenant.id, after: parsed.data }
+  );
 
   return NextResponse.json({ success: true });
 }

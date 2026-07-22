@@ -73,9 +73,6 @@ export function useStaff(options?: {
     fetcher,
     {
       keepPreviousData: true,
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-      revalidateIfStale: false,
     }
   );
 

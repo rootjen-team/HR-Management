@@ -13,8 +13,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { toast } from "@/hooks/use-toast";
 import { Logo } from "@/components/brand/logo";
-import { getDefaultRoute } from "@/lib/permissions";
-import type { RoleName } from "@/lib/permissions";
+import { getDefaultRoute, ROLES } from "@/lib/permissions";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -39,7 +38,12 @@ export default function LoginPage() {
 
       let result: {
         error?: string;
-        user?: { mustChangePassword: boolean; role: RoleName; permissions?: string[] };
+        user?: {
+          mustChangePassword: boolean;
+          role: string;
+          tenantSlug?: string | null;
+          permissions?: string[];
+        };
       } = {};
       try {
         result = await res.json();
@@ -55,8 +59,11 @@ export default function LoginPage() {
 
       const nextPath = result.user?.mustChangePassword
         ? "/change-password"
-        : getDefaultRoute(result.user?.role || "admin", result.user?.permissions);
-      // Soft nav keeps the SPA shell; refresh picks up the new auth cookie for RSC.
+        : getDefaultRoute(result.user?.permissions, {
+            roleName: result.user?.role,
+            tenantSlug: result.user?.tenantSlug,
+            isSuperAdmin: result.user?.role === ROLES.SUPER_ADMIN,
+          });
       router.refresh();
       router.push(nextPath);
     } catch {
@@ -84,7 +91,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" placeholder="admin@dinenme.com" {...register("email")} />
+              <Input id="email" type="email" placeholder="you@example.com" {...register("email")} />
               {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
             </div>
             <div className="space-y-2">

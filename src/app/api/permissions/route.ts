@@ -1,39 +1,58 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getAuthFromRequest, requireAuth, createAuditLog } from "@/lib/api-utils";
+import {
+  getAuthFromRequest,
+  requireAuth,
+  createAuditLog,
+  isSuperAdmin,
+} from "@/lib/api-utils";
 import { getSession } from "@/lib/auth";
 import {
-  getAllRolePermissions,
-  updateRolePermissions,
+  getAllManageableRolePermissions,
+  updateRolePermissionsById,
   ensurePermissionKeysExist,
 } from "@/lib/permission-service";
 import {
   ALL_PERMISSION_KEYS,
-  MANAGEABLE_ROLES,
   PERMISSION_GROUPS,
   ROLES,
-  type RoleName,
 } from "@/lib/permissions";
+import { loadTenantForRequest } from "@/lib/api-tenant";
 
 const updateSchema = z.object({
-  role: z.enum(["admin", "manager"]),
+  roleId: z.number().int().positive().optional(),
+  role: z.string().optional(),
   permissions: z.array(z.string()),
 });
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const user = await getSession();
 
-  if (!user || user.role !== ROLES.SUPER_ADMIN) {
+  if (!user || !isSuperAdmin(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   await ensurePermissionKeysExist();
 
-  const rolePermissions = await getAllRolePermissions();
+  const url = new URL(request.url);
+  const tenantIdParam = url.searchParams.get("tenantId");
+
+  let tenantId: string | null | undefined = tenantIdParam;
+  if (!tenantIdParam) {
+    try {
+      const tenantResult = await loadTenantForRequest(request, user);
+      if (!("error" in tenantResult)) {
+        tenantId = tenantResult.tenant.id;
+      }
+    } catch {
+      tenantId = undefined;
+    }
+  }
+
+  const rolePermissions = await getAllManageableRolePermissions(tenantId ?? undefined);
 
   return NextResponse.json({
     groups: PERMISSION_GROUPS,
-    manageableRoles: MANAGEABLE_ROLES,
     allPermissionKeys: ALL_PERMISSION_KEYS,
     rolePermissions,
   });
@@ -41,7 +60,7 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   const user = await getAuthFromRequest(request);
-  if (!requireAuth(user) || user.role !== ROLES.SUPER_ADMIN) {
+  if (!requireAuth(user) || !isSuperAdmin(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -55,23 +74,35 @@ export async function PUT(request: NextRequest) {
     );
   }
 
-  const { role, permissions } = parsed.data;
+  const { permissions } = parsed.data;
   const validPermissions = permissions.filter((p) => ALL_PERMISSION_KEYS.includes(p));
 
-  await updateRolePermissions(role as RoleName, validPermissions);
+  let roleId = parsed.data.roleId;
+  if (!roleId && parsed.data.role) {
+    const map = await getAllManageableRolePermissions();
+    roleId = map[parsed.data.role]?.id;
+  }
+
+  if (!roleId) {
+    return NextResponse.json({ error: "roleId is required" }, { status: 400 });
+  }
+
+  await updateRolePermissionsById(roleId, validPermissions);
 
   await createAuditLog(
     user.userId,
     "update_permissions",
     "role",
-    role,
-    `Updated permissions for ${role}: ${validPermissions.join(", ")}`
+    String(roleId),
+    `Updated permissions for role ${roleId}: ${validPermissions.join(", ")}`,
+    undefined,
+    { after: { permissions: validPermissions } }
   );
 
   return NextResponse.json({
     success: true,
-    role,
+    roleId,
     permissions: validPermissions,
-    message: "Permissions updated. Users with this role must log in again for changes to take effect.",
+    message: "Permissions updated and apply immediately.",
   });
 }

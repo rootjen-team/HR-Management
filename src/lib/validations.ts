@@ -53,21 +53,31 @@ export const staffLookupSchema = z.object({
   staffId: z.string().trim().min(1, "Staff UUID or employee number is required"),
 });
 
-export const createUserSchema = z.object({
+const userCredentialsSchema = z.object({
   email: z.string().email("Invalid email"),
-  fullName: z.string().min(1, "Full name is required"),
-  role: z.enum(["admin", "manager"]),
+  fullName: z.string().trim().min(1, "Full name is required"),
   password: z.string().min(8, "Password must be at least 8 characters"),
 });
+
+export const createUserSchema = userCredentialsSchema.extend({
+  role: z.enum(["admin", "manager"]),
+});
+
+export const createTenantUserSchema = userCredentialsSchema
+  .extend({
+    role: z.enum(["admin", "manager"]).optional(),
+    roleId: z.coerce.number().int().positive("A valid role is required").optional(),
+  })
+  .refine((data) => data.roleId !== undefined || data.role !== undefined, {
+    message: "Role is required",
+    path: ["roleId"],
+  });
 
 export const settingsSchema = z.object({
   minimum_checkout_gap_value: z.coerce.number().min(0),
   minimum_checkout_gap_unit: z.enum(["minutes", "hours"]),
-  company_name: z.string().min(1),
   timezone: z.string().min(1),
   grace_minutes: z.coerce.number().min(0),
-  qr_expiry_hours: z.coerce.number().min(0),
-  jwt_expiry_days: z.coerce.number().min(1).max(365),
 });
 
 export const markLeaveSchema = z

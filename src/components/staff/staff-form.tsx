@@ -23,6 +23,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { formatShiftInterval, normalizeTimeForInput } from "@/lib/time-utils";
 import { Clock, User } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTenantPath } from "@/hooks/use-tenant-path";
 
 interface Section {
   id: number;
@@ -65,6 +66,7 @@ function applyServerFieldErrors(
 
 export function StaffForm({ staffId }: StaffFormProps) {
   const router = useRouter();
+  const { tenantPath } = useTenantPath();
   const [sections, setSections] = useState<Section[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(!!staffId);
@@ -152,13 +154,13 @@ export function StaffForm({ staffId }: StaffFormProps) {
 
       if (staffId) {
         toast({ title: "Success", description: "Staff updated successfully" });
-        router.push(`/staff/${staffId}`);
+        router.push(tenantPath(`/staff/${staffId}`));
       } else {
         toast({
           title: "Staff Created",
           description: `Employee No: ${result.employeeNo} has been assigned successfully.`,
         });
-        router.push(`/staff/${result.id}`);
+        router.push(tenantPath(`/staff/${result.id}`));
       }
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });

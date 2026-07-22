@@ -10,9 +10,15 @@ export const APP_TABLES = [
   "staff",
   "users",
   "system_settings",
+  "system_settings_defaults",
   "sections",
   "shifts",
+  "role_permissions",
   "roles",
+  "permissions",
+  "tenant_assets",
+  "tenant_features",
+  "tenants",
 ] as const;
 
 async function withConnection<T>(fn: (conn: mysql.Connection) => Promise<T>): Promise<T> {

@@ -4,7 +4,13 @@ import { generateStaffQr } from "@/lib/staff-qr";
 import { eq, like, or, and, desc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { staff, sections, shifts } from "@/db/schema";
-import { getAuthFromRequest, requireAuth, requirePermission, requireAnyPermission, createAuditLog } from "@/lib/api-utils";
+import {
+  getAuthFromRequest,
+  requireAuth,
+  requirePermission,
+  requireAnyPermission,
+  createAuditLog,
+} from "@/lib/api-utils";
 import { staffSchema } from "@/lib/validations";
 import { generateEmployeeNo, buildFullName } from "@/lib/employee-no";
 import { formatShiftInterval, normalizeTimeToDb } from "@/lib/time-utils";
@@ -13,6 +19,8 @@ import {
   buildStaffContactFieldErrors,
   getStaffMutationError,
 } from "@/lib/staff-mutation";
+import { withTenant } from "@/lib/with-tenant";
+import { loadTenantForRequest } from "@/lib/api-tenant";
 
 function resolveShiftLabel(
   staffStart?: string | null,
@@ -31,15 +39,19 @@ export async function GET(request: NextRequest) {
     const user = await getAuthFromRequest(request);
     if (
       !requireAuth(user) ||
-      !requireAnyPermission(user, [
+      !(await requireAnyPermission(user, [
         "staff:view",
         "attendance_reports:view",
         "attendance_reports_today:view",
         "attendance_manual:view",
-      ])
+      ]))
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const tenantResult = await loadTenantForRequest(request, user);
+    if ("error" in tenantResult) return tenantResult.error;
+    const { tenant } = tenantResult;
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search") || "";
@@ -85,9 +97,15 @@ export async function GET(request: NextRequest) {
         updatedAt: staff.updatedAt,
       })
       .from(staff)
-      .leftJoin(sections, eq(staff.sectionId, sections.id))
-      .leftJoin(shifts, eq(staff.defaultShiftId, shifts.id))
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .leftJoin(
+        sections,
+        and(eq(staff.sectionId, sections.id), eq(sections.tenantId, tenant.id))
+      )
+      .leftJoin(
+        shifts,
+        and(eq(staff.defaultShiftId, shifts.id), eq(shifts.tenantId, tenant.id))
+      )
+      .where(withTenant(tenant.id, staff.tenantId, ...conditions))
       .orderBy(sql`COALESCE(${staff.updatedAt}, ${staff.createdAt}) DESC`, desc(staff.createdAt));
 
     const mapped = result.map((row) => ({
@@ -127,9 +145,13 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const user = await getAuthFromRequest(request);
-    if (!requireAuth(user) || !requirePermission(user, "staff:create")) {
+    if (!requireAuth(user) || !(await requirePermission(user, "staff:create"))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const tenantResult = await loadTenantForRequest(request, user);
+    if ("error" in tenantResult) return tenantResult.error;
+    const { tenant } = tenantResult;
 
     const body = await request.json();
     const parsed = staffSchema.safeParse(body);
@@ -142,11 +164,15 @@ export async function POST(request: NextRequest) {
     }
 
     const staffId = uuidv4();
-    const employeeNo = await generateEmployeeNo();
+    const employeeNo = await generateEmployeeNo(tenant.id);
     const fullName = buildFullName(parsed.data.firstName, parsed.data.lastName);
     const qrDataUrl = await generateStaffQr(staffId);
 
-    const contactConflicts = await findStaffContactConflicts(parsed.data.mobile, parsed.data.nic);
+    const contactConflicts = await findStaffContactConflicts(
+      tenant.id,
+      parsed.data.mobile,
+      parsed.data.nic
+    );
     if (contactConflicts.length > 0) {
       return NextResponse.json(
         { error: "Validation failed", fieldErrors: buildStaffContactFieldErrors(contactConflicts) },
@@ -157,6 +183,7 @@ export async function POST(request: NextRequest) {
     const now = new Date();
     await db.insert(staff).values({
       id: staffId,
+      tenantId: tenant.id,
       employeeNo,
       firstName: parsed.data.firstName,
       lastName: parsed.data.lastName,
@@ -175,7 +202,15 @@ export async function POST(request: NextRequest) {
       updatedAt: now,
     });
 
-    await createAuditLog(user.userId, "create", "staff", staffId, `Created staff: ${fullName} (${employeeNo})`);
+    await createAuditLog(
+      user.userId,
+      "create",
+      "staff",
+      staffId,
+      `Created staff: ${fullName} (${employeeNo})`,
+      undefined,
+      { tenantId: tenant.id }
+    );
 
     return NextResponse.json({ id: staffId, employeeNo }, { status: 201 });
   } catch (error) {

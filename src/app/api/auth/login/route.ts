@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateUser, createSessionToken, setAuthCookie } from "@/lib/auth";
-import { getRolePermissions } from "@/lib/permission-service";
+import { getPermissionsByRoleId } from "@/lib/permission-service";
 import { loginSchema } from "@/lib/validations";
 import { createAuditLog } from "@/lib/api-utils";
 
@@ -22,17 +22,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    const permissions = await getRolePermissions(user.role);
+    const permissions = await getPermissionsByRoleId(user.roleId, user.role);
 
-    const token = await createSessionToken({
+    const { token, expiryDays } = await createSessionToken({
       id: user.id,
       email: user.email,
       fullName: user.fullName,
       role: user.role,
+      roleId: user.roleId,
+      tenantId: user.tenantId,
+      tenantSlug: user.tenantSlug,
       mustChangePassword: user.mustChangePassword,
     });
 
-    await setAuthCookie(token);
+    await setAuthCookie(token, expiryDays);
 
     await createAuditLog(
       user.id,
@@ -40,7 +43,8 @@ export async function POST(request: NextRequest) {
       "user",
       user.id,
       `User ${user.email} logged in`,
-      request.headers.get("x-forwarded-for") || undefined
+      request.headers.get("x-forwarded-for") || undefined,
+      { tenantId: user.tenantId }
     );
 
     return NextResponse.json({
@@ -49,6 +53,9 @@ export async function POST(request: NextRequest) {
         email: user.email,
         fullName: user.fullName,
         role: user.role,
+        roleId: user.roleId,
+        tenantId: user.tenantId,
+        tenantSlug: user.tenantSlug,
         mustChangePassword: user.mustChangePassword,
         permissions,
       },

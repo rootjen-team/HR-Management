@@ -1,9 +1,8 @@
 import { cookies } from "next/headers";
 import { db } from "@/db";
-import { users, roles, passwordHistory } from "@/db/schema";
+import { users, roles, passwordHistory, tenants } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
-import type { RoleName } from "./permissions";
-import { getRolePermissions } from "./permission-service";
+import { getPermissionsByRoleId, getRoleById } from "./permission-service";
 import {
   createToken,
   verifyToken,
@@ -11,7 +10,7 @@ import {
   verifyPassword,
   type JWTPayload,
 } from "./jwt";
-import { getJwtExpiryDays } from "./settings";
+import { ROLES } from "./permissions";
 
 export type { JWTPayload } from "./jwt";
 export { createToken, verifyToken, hashPassword, verifyPassword };
@@ -23,38 +22,58 @@ export async function getSession(): Promise<JWTPayload | null> {
   return verifyToken(token);
 }
 
-export async function setAuthCookie(token: string) {
-  const expiryDays = await getJwtExpiryDays();
+const DEFAULT_SESSION_EXPIRY_DAYS = 30;
+
+/** Session validity in days, configured on the user's role. */
+export async function getSessionExpiryDays(roleId: number): Promise<number> {
+  const role = await getRoleById(roleId);
+  const days = role?.jwtExpiryDays;
+  return days && days >= 1 ? days : DEFAULT_SESSION_EXPIRY_DAYS;
+}
+
+export async function setAuthCookie(token: string, expiryDays?: number) {
+  const days = expiryDays ?? DEFAULT_SESSION_EXPIRY_DAYS;
   const cookieStore = await cookies();
   cookieStore.set("auth_token", token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    maxAge: 60 * 60 * 24 * expiryDays,
+    maxAge: 60 * 60 * 24 * days,
     path: "/",
   });
 }
 
+/**
+ * Mints a session JWT and returns it with the role-configured expiry so the
+ * auth cookie can be set with the exact same duration.
+ */
 export async function createSessionToken(user: {
   id: string;
   email: string;
   fullName: string;
-  role: RoleName;
+  role: string;
+  roleId: number;
+  tenantId: string | null;
+  tenantSlug: string | null;
   mustChangePassword: boolean;
-}): Promise<string> {
-  const permissions = await getRolePermissions(user.role);
-  const expiryDays = await getJwtExpiryDays();
-  return createToken(
+}): Promise<{ token: string; expiryDays: number }> {
+  const permissions = await getPermissionsByRoleId(user.roleId, user.role);
+  const expiryDays = await getSessionExpiryDays(user.roleId);
+  const token = await createToken(
     {
       userId: user.id,
       email: user.email,
       fullName: user.fullName,
       role: user.role,
+      roleId: user.roleId,
+      tenantId: user.tenantId,
+      tenantSlug: user.tenantSlug,
       mustChangePassword: user.mustChangePassword,
       permissions,
     },
     expiryDays
   );
+  return { token, expiryDays };
 }
 
 export async function clearAuthCookie() {
@@ -70,12 +89,16 @@ export async function authenticateUser(email: string, password: string) {
       passwordHash: users.passwordHash,
       fullName: users.fullName,
       roleId: users.roleId,
+      tenantId: users.tenantId,
       mustChangePassword: users.mustChangePassword,
       isActive: users.isActive,
       roleName: roles.name,
+      tenantSlug: tenants.slug,
+      tenantStatus: tenants.status,
     })
     .from(users)
     .innerJoin(roles, eq(users.roleId, roles.id))
+    .leftJoin(tenants, eq(users.tenantId, tenants.id))
     .where(eq(users.email, email))
     .limit(1);
 
@@ -87,11 +110,19 @@ export async function authenticateUser(email: string, password: string) {
   const valid = await verifyPassword(password, user.passwordHash);
   if (!valid) return null;
 
+  if (user.roleName !== ROLES.SUPER_ADMIN) {
+    if (!user.tenantId || !user.tenantSlug) return null;
+    if (user.tenantStatus === "suspended") return null;
+  }
+
   return {
     id: user.id,
     email: user.email,
     fullName: user.fullName,
-    role: user.roleName as RoleName,
+    role: user.roleName,
+    roleId: user.roleId,
+    tenantId: user.tenantId,
+    tenantSlug: user.tenantSlug,
     mustChangePassword: user.mustChangePassword,
   };
 }
@@ -149,6 +180,7 @@ export async function changePassword(
 
   await db.insert(passwordHistory).values({
     userId: resolvedUserId,
+    tenantId: dbUser.tenantId,
     passwordHash: dbUser.passwordHash,
   });
 

@@ -39,23 +39,26 @@ export async function POST(request: NextRequest) {
 
     const userId = result.resolvedUserId ?? session.userId;
 
-    if (userId !== session.userId) {
-      const token = await createSessionToken({
-        id: userId,
-        email: session.email,
-        fullName: session.fullName || session.email,
-        role: session.role,
-        mustChangePassword: false,
-      });
-      await setAuthCookie(token);
-    }
+    const { token, expiryDays } = await createSessionToken({
+      id: userId,
+      email: session.email,
+      fullName: session.fullName || session.email,
+      role: session.role,
+      roleId: session.roleId,
+      tenantId: session.tenantId,
+      tenantSlug: session.tenantSlug,
+      mustChangePassword: false,
+    });
+    await setAuthCookie(token, expiryDays);
 
     await createAuditLog(
       userId,
       "password_change",
       "user",
       userId,
-      "Password changed successfully"
+      "Password changed successfully",
+      undefined,
+      { tenantId: session.tenantId }
     );
 
     return NextResponse.json({ success: true });
